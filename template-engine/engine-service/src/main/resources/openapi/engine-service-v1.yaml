@@ -3,6 +3,124 @@ info:
   title: DevAgentStudio Template Engine Service
   version: v3
 paths:
+  /managed-database/datasources/{datasourceKey}/tables/{tableName}/ddl:
+    get:
+      operationId: readManagedTableDdl
+      description: Reads the current CREATE TABLE statement for a physical table owned by the datasource.
+      security: [{ ManagedDatabaseBearer: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ManagedDatasourceKey'
+        - { name: tableName, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 64 } }
+      responses:
+        '200':
+          description: Bee JSON envelope containing the datasource key, table name, and its current DDL
+          headers:
+            Cache-Control:
+              schema: { type: string, enum: [no-store] }
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ManagedDatabaseSuccess'
+                  - type: object
+                    properties:
+                      body:
+                        type: object
+                        required: [datasourceKey, tableName, sql]
+                        properties:
+                          datasourceKey: { type: string, pattern: '^[0-9a-f]{12}$' }
+                          tableName: { type: string }
+                          sql: { type: string, minLength: 1 }
+        default: { $ref: '#/components/responses/ManagedDatabaseError' }
+  /managed-database/datasources/{datasourceKey}/table-alters:
+    post:
+      operationId: submitManagedTableAlter
+      description: Submits one explicitly confirmed ALTER TABLE for an existing table owned by the datasource. Accepts ADD COLUMN, MODIFY COLUMN, ADD INDEX or ADD UNIQUE INDEX. DROP COLUMN requires allowColumnRemoval to be true. Execution is asynchronous and uses the existing table-operation result endpoint.
+      security:
+        - ManagedDatabaseBearer: []
+      parameters:
+        - name: datasourceKey
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[0-9a-f]{12}$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ManagedTableAlterRequest' }
+      responses:
+        '200':
+          description: Bee JSON envelope containing the operation ID and RUNNING status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ManagedTableAlterResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /managed-database/datasources/{datasourceKey}/tables/{tableName}/data/run:
+    post:
+      operationId: queryManagedTableData
+      description: Returns a single page of rows and column metadata.
+      security: [{ ManagedDatabaseBearer: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ManagedDatasourceKey'
+        - { name: tableName, in: path, required: true, schema: { type: string, maxLength: 64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ManagedTableDataRequest' }
+      responses:
+        '200':
+          description: Bee JSON envelope containing the result
+          headers:
+            Cache-Control:
+              schema: { type: string, enum: [no-store] }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ManagedTableDataResponse' }
+        default: { $ref: '#/components/responses/ManagedDatabaseError' }
+  /managed-database/datasources/{datasourceKey}/cleanup/run:
+    post:
+      operationId: manageDatabaseCleanup
+      description: PREVIEW returns the deletion scope, CONFIRM returns an asynchronous receipt, and STATUS returns the original operation.
+      security: [{ ManagedDatabaseBearer: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ManagedDatasourceKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ManagedCleanupRequest' }
+      responses:
+        '200':
+          description: Bee JSON envelope containing the result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ManagedCleanupResponse' }
+        default: { $ref: '#/components/responses/ManagedDatabaseError' }
+  /managed-database/datasources/{datasourceKey}/table-operations/{operationId}/recovery:
+    post:
+      operationId: manageDatabaseOperationRecovery
+      description: PREVIEW returns a confirmation notice, CONFIRM requests abandonment, and STATUS reads the saved operation.
+      security: [{ ManagedDatabaseBearer: [] }]
+      parameters:
+        - $ref: '#/components/parameters/ManagedDatasourceKey'
+        - { name: operationId, in: path, required: true, schema: { type: integer, format: int64, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ManagedRecoveryRequest' }
+      responses:
+        '200':
+          description: Bee JSON envelope containing the result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ManagedRecoveryResponse' }
+        default: { $ref: '#/components/responses/ManagedDatabaseError' }
   /v1/whitelist:
     post:
       operationId: addWhitelistIds
@@ -77,11 +195,31 @@ paths:
         '500': { $ref: '#/components/responses/Error' }
 components:
   securitySchemes:
+    ManagedDatabaseBearer:
+      type: http
+      scheme: bearer
     WhitelistBearer:
       type: http
       scheme: bearer
       bearerFormat: JWT
+  parameters:
+    ManagedDatasourceKey:
+      name: datasourceKey
+      in: path
+      required: true
+      schema: { type: string, pattern: '^[0-9a-f]{12}$' }
   responses:
+    ManagedDatabaseError:
+      description: Bee error envelope. HTTP status and returnCode identify the failure.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [returnCode, errorMsg, body]
+            properties:
+              returnCode: { type: string }
+              errorMsg: { type: string }
+              body: { type: object, nullable: true }
     Error: { description: Error envelope, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
     WhitelistError:
       description: Whitelist request failed
@@ -89,6 +227,149 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/WhitelistErrorResponse' }
   schemas:
+    ManagedDatabaseSuccess:
+      type: object
+      required: [returnCode, errorMsg, body]
+      properties:
+        returnCode: { type: string, enum: [SUC0000] }
+        errorMsg: { type: string, nullable: true }
+        body: { type: object }
+    ManagedTableDataRequest:
+      type: object
+      required: [forwardedProps]
+      properties:
+        forwardedProps:
+          type: object
+          additionalProperties: false
+          required: [action]
+          properties:
+            action: { type: string, enum: [QUERY] }
+            query:
+              type: object
+              additionalProperties: false
+              properties:
+                pageNumber: { type: integer, minimum: 1, default: 1 }
+                pageSize: { type: integer, minimum: 1, maximum: 100, default: 20 }
+                filter:
+                  type: object
+                  properties:
+                    logic: { type: string, enum: [AND], default: AND }
+                    conditions: { type: array, maxItems: 0, items: { type: object } }
+    ManagedTableDataResponse:
+      allOf:
+        - $ref: '#/components/schemas/ManagedDatabaseSuccess'
+        - type: object
+          properties:
+            body:
+              type: object
+              required: [status, datasourceKey, tableName, columns, rows, pageNumber, pageSize, hasMore, truncated, columnFormats, filteringSupported]
+              properties:
+                status: { type: string, enum: [SUCCEEDED] }
+                datasourceKey: { type: string }
+                tableName: { type: string }
+                columns:
+                  type: array
+                  items:
+                    type: object
+                    required: [name, type, nullable, primaryKey, autoIncrement, defaultValue, description]
+                    properties:
+                      name: { type: string }
+                      type: { type: string }
+                      nullable: { type: boolean }
+                      primaryKey: { type: boolean }
+                      autoIncrement: { type: boolean }
+                      defaultValue: { type: string, nullable: true }
+                      description: { type: string }
+                rows: { type: array, items: { type: object, additionalProperties: { type: string, nullable: true } } }
+                pageNumber: { type: integer }
+                pageSize: { type: integer }
+                hasMore: { type: boolean }
+                truncated: { type: boolean }
+                columnFormats: { type: object, additionalProperties: { type: string, enum: [TEXT, HEX] } }
+                filteringSupported: { type: boolean, enum: [false] }
+    ManagedCleanupRequest:
+      type: object
+      required: [forwardedProps]
+      properties:
+        forwardedProps:
+          type: object
+          required: [action]
+          properties:
+            action: { type: string, enum: [PREVIEW, CONFIRM, STATUS] }
+            scope: { type: string, enum: [TABLE, DATASOURCE] }
+            tableName: { type: string }
+            previewHash: { type: string, pattern: '^[0-9a-f]{64}$' }
+            confirmed: { type: boolean }
+            allowDataLoss: { type: boolean }
+            operationId: { type: string, pattern: '^[1-9][0-9]{0,18}$' }
+    ManagedCleanupResponse:
+      allOf:
+        - $ref: '#/components/schemas/ManagedDatabaseSuccess'
+        - type: object
+          properties:
+            body:
+              oneOf:
+                - { type: object, required: [datasourceKey, scope, tableNames, previewHash, warning] }
+                - { type: object, required: [operationId, status], additionalProperties: false, properties: { operationId: { type: string }, status: { type: string, enum: [RUNNING] } } }
+                - $ref: '#/components/schemas/ManagedOperationDetail'
+    ManagedRecoveryRequest:
+      type: object
+      required: [forwardedProps]
+      properties:
+        forwardedProps:
+          type: object
+          required: [action]
+          properties:
+            action: { type: string, enum: [PREVIEW, CONFIRM, STATUS] }
+            reason: { type: string }
+            confirmed: { type: boolean }
+    ManagedRecoveryResponse:
+      allOf:
+        - $ref: '#/components/schemas/ManagedDatabaseSuccess'
+        - type: object
+          properties:
+            body:
+              oneOf:
+                - type: object
+                  required: [operation, confirmationRequired, message]
+                  properties:
+                    operation: { $ref: '#/components/schemas/ManagedOperationDetail' }
+                    confirmationRequired: { type: boolean, enum: [true] }
+                    message: { type: string }
+                - $ref: '#/components/schemas/ManagedOperationDetail'
+    ManagedOperationDetail:
+      type: object
+      required: [operationId, status, executionResult]
+      properties:
+        operationId: { type: string }
+        mode: { type: string }
+        tableName: { type: string }
+        tableNames: { type: array, items: { type: string } }
+        status: { type: string }
+        executionResult:
+          type: object
+          properties:
+            recoveryState: { type: string }
+    ManagedTableAlterRequest:
+      type: object
+      required: [tableName, sql, confirmed]
+      properties:
+        tableName: { type: string, minLength: 1, maxLength: 64 }
+        sql: { type: string, minLength: 1 }
+        confirmed: { type: boolean, enum: [true] }
+        allowColumnRemoval: { type: boolean, default: false }
+    ManagedTableAlterResponse:
+      type: object
+      required: [returnCode, errorMsg, body]
+      properties:
+        returnCode: { type: string, enum: [SUC0000] }
+        errorMsg: { type: string, nullable: true }
+        body:
+          type: object
+          required: [operationId, status]
+          properties:
+            operationId: { type: string, pattern: '^[1-9][0-9]*$' }
+            status: { type: string, enum: [RUNNING] }
     WhitelistId:
       type: string
       minLength: 1

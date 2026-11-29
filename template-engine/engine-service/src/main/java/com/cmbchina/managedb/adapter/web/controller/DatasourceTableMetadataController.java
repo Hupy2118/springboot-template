@@ -4,12 +4,15 @@ import com.cmb.bee.web.annotations.BeeResponseBody;
 import com.cmbchina.managedb.application.DatasourceTableMetadataService;
 import com.cmbchina.managedb.adapter.web.dto.DatasourceTablesView;
 import com.cmbchina.managedb.adapter.web.dto.TableColumnsView;
+import com.cmbchina.managedb.adapter.web.dto.TableDdlView;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import javax.servlet.http.HttpServletResponse;
 
 /**
  * Studio 后端专用的普通 JSON 元数据适配，复用现有服务密钥过滤器。
@@ -35,5 +38,15 @@ public class DatasourceTableMetadataController {
     @GetMapping("/{tableName}/columns")
     public TableColumnsView columns(@PathVariable String datasourceKey, @PathVariable String tableName) {
         return metadata.columns(datasourceKey, tableName);
+    }
+
+    /**
+     * 返回当前数据源资源指定表的实时建表语句。
+     */
+    @GetMapping("/{tableName}/ddl")
+    public TableDdlView ddl(@PathVariable String datasourceKey, @PathVariable String tableName,
+                            HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-store");
+        return metadata.ddl(datasourceKey, tableName);
     }
 }

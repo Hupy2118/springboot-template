@@ -5,14 +5,12 @@ import lombok.Getter;
 import lombok.Setter;
 
 /**
- * AG-UI RunAgentInput 的恢复入口投影，业务命令只从 forwardedProps 读取。
+ * 表操作处置请求，业务命令只从 forwardedProps 读取。
  */
 @Getter
 @Setter
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class OperationRecoveryRequest {
-    private String threadId;
-    private String runId;
     private Props forwardedProps;
 
     /**

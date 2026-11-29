@@ -143,19 +143,12 @@ poll() {
     die "$path did not finish"
 }
 
-sse() {
-    local path=$1 props=$2 terminal=$3 event=$4
+managed_action() {
+    local path=$1 props=$2 expected_status=$3 expected_code=$4
     local payload
-    payload=$(jq -cn --argjson props "$props" '{threadId:"combined-local",runId:"combined-local",forwardedProps:$props}')
-    json 200 POST "$path" -H 'Accept: text/event-stream' --data "$payload"
-    grep -qi '^Content-Type: text/event-stream' "$tmp/headers" || die "$path did not return SSE"
-    sed -n 's/^data: *//p' "$tmp/body" > "$tmp/events"
-    jq -se --arg terminal "$terminal" --arg event "$event" '
-      .[0].type == "RUN_STARTED" and .[-1].type == $terminal
-      and (if $terminal == "RUN_ERROR" then .[-1].code == $event
-           else any(.[]; .type == "CUSTOM" and .name == $event) end)
-      and all(.[]; has("returnCode") | not)' "$tmp/events" >/dev/null || die "$path invalid SSE events"
-    echo "  Content-Type=text/event-stream, event=$event, types=$(jq -rs 'map(.type) | join(",")' "$tmp/events")"
+    payload=$(jq -cn --argjson props "$props" '{forwardedProps:$props}')
+    json "$expected_status" POST "$path" -H 'Accept: application/json' --data "$payload"
+    bee "$expected_code"
 }
 
 if [[ ${RUN_MUTATING_INTEGRATION_TESTS:-false} == true ]]; then
@@ -240,15 +233,17 @@ PY
     bee SUC0000
     grep -qi '^Cache-Control: no-store' "$tmp/headers" || die "runtime credentials are cacheable"
     jq -e --arg key "$key" '.body.datasourceKey == $key and (.body.password | type == "string" and length > 0)' "$tmp/body" >/dev/null
-    sse "$resource/tables/${key}_orders/data/run" '{"action":"QUERY"}' RUN_FINISHED TABLE_DATA_RESULT
-    sse "$resource/tables/${key}_orders/data/run" '{"action":"INVALID"}' RUN_FINISHED TABLE_DATA_ERROR
-    sse "$resource/table-operations/$orders_operation/recovery" '{"action":"PREVIEW"}' RUN_FINISHED ABANDON_CONFIRMATION_REQUIRED
-    sse "$resource/table-operations/$orders_operation/recovery" '{"action":"INVALID"}' RUN_ERROR INVALID_ARGUMENT
-    sse "$resource/cleanup/run" '{"action":"PREVIEW","scope":"DATASOURCE"}' RUN_FINISHED RESOURCE_CLEANUP_PREVIEW
-    preview=$(jq -ser 'map(select(.name == "RESOURCE_CLEANUP_PREVIEW"))[0].value.previewHash' "$tmp/events")
-    sse "$resource/cleanup/run" "$(jq -cn --arg hash "$preview" \
-        '{action:"CONFIRM",scope:"DATASOURCE",previewHash:$hash,confirmed:true,allowDataLoss:true}')" RUN_FINISHED RESOURCE_CLEANUP_ACCEPTED
-    cleanup=$(jq -ser 'map(select(.name == "RESOURCE_CLEANUP_ACCEPTED"))[0].value.operationId' "$tmp/events")
+    managed_action "$resource/tables/${key}_orders/data/run" '{"action":"QUERY"}' 200 SUC0000
+    jq -e --arg table "${key}_orders" '.body | .status == "SUCCEEDED" and .tableName == $table and (.rows | type == "array")' "$tmp/body" >/dev/null
+    managed_action "$resource/tables/${key}_orders/data/run" '{"action":"INVALID"}' 400 INVALID_ARGUMENT
+    managed_action "$resource/table-operations/$orders_operation/recovery" '{"action":"PREVIEW"}' 200 SUC0000
+    jq -e '.body | .confirmationRequired and (.operation.operationId | type == "string")' "$tmp/body" >/dev/null
+    managed_action "$resource/table-operations/$orders_operation/recovery" '{"action":"INVALID"}' 400 INVALID_ARGUMENT
+    managed_action "$resource/cleanup/run" '{"action":"PREVIEW","scope":"DATASOURCE"}' 200 SUC0000
+    preview=$(jq -er '.body.previewHash' "$tmp/body")
+    managed_action "$resource/cleanup/run" "$(jq -cn --arg hash "$preview" \
+        '{action:"CONFIRM",scope:"DATASOURCE",previewHash:$hash,confirmed:true,allowDataLoss:true}')" 200 SUC0000
+    cleanup=$(jq -er '.body.operationId' "$tmp/body")
     poll "$resource/table-operations/$cleanup"
     [[ $(meta "SELECT status FROM md_datasource_resource WHERE datasource_key='$key'") == RELEASED ]] ||
         die "test resource not released"
@@ -256,7 +251,7 @@ PY
         die "test tables still exist"
     echo "PASS fixture cleanup"
 else
-    echo "SKIP registration, DDL, Seed, HTTP 409, runtime credentials, SSE, cleanup (RUN_MUTATING_INTEGRATION_TESTS is disabled)"
+    echo "SKIP registration, DDL, Seed, HTTP 409, runtime credentials, table data, recovery, cleanup (RUN_MUTATING_INTEGRATION_TESTS is disabled)"
 fi
 
 stop

@@ -38,6 +38,11 @@ public interface DatabaseSchemaPort {
     Optional<TableMetadata> readTableMetadata(long datasourceId, String name);
 
     /**
+     * 读取挂载中指定表的当前建表语句。
+     */
+    Optional<String> readTableDdl(long datasourceId, String name);
+
+    /**
      * 判断其他真实表是否引用当前表，不返回其他数据源资源结构。
      */
     boolean hasIncomingReferences(long datasourceId, String name);
@@ -46,4 +51,10 @@ public interface DatabaseSchemaPort {
      * 执行一条已经校验并保存的 SQL，禁止自动重试。
      */
     SqlExecutionResult execute(long datasourceId, String sql);
+
+    /** 解析受控 ALTER 的目标表名。 */
+    String parseAlterTable(String sql, boolean allowColumnRemoval);
+
+    /** 执行校验过的 ALTER，禁止自动重试。 */
+    SqlExecutionResult executeAlter(long datasourceId, String sql);
 }

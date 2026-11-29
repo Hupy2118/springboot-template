@@ -1,5 +1,7 @@
 # Template Engine / Managed Database：独立 Bee Mock 与普通 JSON 三字段响应契约实施方案
 
+> 本文记录组合部署阶段的历史方案。表数据、资源清理和表操作处置已改用 Bee JSON，当前接口见 [Managed Database Service](../template-engine/engine-service/docs/managed-database.md)。
+
 本文记录合并前的实施方案。当前 Maven 模块结构及启动方式见 [开发指南](DEVELOPMENT_GUIDE.md#51-服务边界与权威契约)。
 
 > 适用仓库：`Hupy2118/springboot-template`；分支：`dev_manage`；分析基线：`39ce1a402804e34e37f93d4cf25c1c8dccf02939`（2026-11-13）。

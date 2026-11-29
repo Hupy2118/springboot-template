@@ -11,13 +11,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * AG-UI 输入只投射业务参数，query 及条件对象由适配器严格解析。
+ * 表数据查询输入只投射业务参数，query 及条件对象由适配器严格解析。
  */
 @Getter
 @Setter
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class TableDataRequest {
-    private String threadId, runId;
     private Props forwardedProps;
 
     /**

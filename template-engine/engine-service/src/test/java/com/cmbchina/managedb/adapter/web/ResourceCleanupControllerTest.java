@@ -1,6 +1,7 @@
 package com.cmbchina.managedb.adapter.web;
 
 import com.cmb.bee.commons.exceptions.BizException;
+import com.cmb.bee.web.support.MockBeeResponseAdvice;
 import com.cmbchina.managedb.domain.Actor;
 
 import com.cmbchina.managedb.adapter.web.controller.ResourceCleanupController;
@@ -8,6 +9,7 @@ import com.cmbchina.managedb.adapter.web.security.ServiceKeyFilter;
 import com.cmbchina.managedb.application.CleanupConfirmation;
 import com.cmbchina.managedb.application.ResourceCleanupService;
 import com.cmbchina.managedb.adapter.web.dto.ResourceCleanupPreview;
+import com.cmbchina.managedb.common.exception.BaseExceptionHandler;
 import com.cmbchina.managedb.domain.ResourceErrorCode;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -19,9 +21,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
-import java.util.ArrayList;
+import java.nio.charset.StandardCharsets;
+
 import java.util.Collections;
-import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -33,14 +35,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * 验证新增清理 API 受密钥保护，成功与失败均发出完整 AG-UI 生命周期。
+ * 验证清理 API 的 JSON 回执、明确错误和服务密钥。
  */
 class ResourceCleanupControllerTest {
     private static final String APP = "12ab34cd56ef", URL = "/managed-database/datasources/" + APP + "/cleanup/run";
@@ -56,31 +56,24 @@ class ResourceCleanupControllerTest {
         service = mock(ResourceCleanupService.class);
         mapper = new ObjectMapper().findAndRegisterModules();
         mvc = MockMvcBuilders.standaloneSetup(new ResourceCleanupController(service))
+                .setControllerAdvice(new BaseExceptionHandler(), new MockBeeResponseAdvice())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(mapper)).addFilters(new ServiceKeyFilter("test-only-key", mapper))
                 .build();
     }
 
     /**
-     * 读取真实 SSE 输出，检查完整生命周期而不是只断言 HTTP 成功。
+     * 读取一次 JSON 响应，校验 Bee 包装和 HTTP 状态。
      */
-    private List<JsonNode> events(String props) throws Exception {
-        MvcResult pending = mvc.perform(
-                        post(URL).servletPath(URL).header("Authorization", "Bearer test-only-key").contentType(MediaType.APPLICATION_JSON)
-                                .content("{\"threadId\":\"t\",\"runId\":\"r\",\"forwardedProps\":" + props + "}")).andExpect(request().asyncStarted())
-                .andReturn();
-        String body = mvc.perform(asyncDispatch(pending)).andExpect(status().isOk())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_EVENT_STREAM)).andReturn().getResponse().getContentAsString();
-        List<JsonNode> result = new ArrayList<>();
-        for (String line : body.split("\\r?\\n")) {
-            if (line.startsWith("data:")) {
-                result.add(mapper.readTree(line.substring(5)));
-            }
-        }
-        assertEquals("RUN_STARTED", result.get(0).path("type").asText());
-        assertEquals("RUN_FINISHED", result.get(result.size() - 1).path("type").asText());
-        assertTrue(result.stream().anyMatch(e -> "TEXT_MESSAGE_END".equals(e.path("type").asText())));
-        assertTrue(result.stream().anyMatch(e -> "STATE_SNAPSHOT".equals(e.path("type").asText())));
-        return result;
+    private JsonNode reply(String props, int expectedStatus, String expectedCode) throws Exception {
+        MvcResult result = mvc.perform(post(URL).servletPath(URL).header("Authorization", "Bearer test-only-key")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content("{\"forwardedProps\":" + props + "}"))
+                .andExpect(status().is(expectedStatus))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON)).andReturn();
+        JsonNode payload = mapper.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8));
+        assertEquals(3, payload.size());
+        assertEquals(expectedCode, payload.path("returnCode").asText());
+        return payload;
     }
 
     /**
@@ -90,23 +83,24 @@ class ResourceCleanupControllerTest {
     void previewsWithoutMutation() throws Exception {
         when(service.preview(APP, "DATASOURCE", null)).thenReturn(
                 new ResourceCleanupPreview(APP, "DATASOURCE", Collections.singletonList("orders"), String.join("", Collections.nCopies(64, "a"))));
-        List<JsonNode> result = events("{\"action\":\"PREVIEW\",\"scope\":\"DATASOURCE\"}");
-        assertTrue(result.stream().anyMatch(e -> "RESOURCE_CLEANUP_PREVIEW".equals(e.path("name").asText())));
+        JsonNode preview = reply("{\"action\":\"PREVIEW\",\"scope\":\"DATASOURCE\"}", 200, "SUC0000").path("body");
+        assertEquals("orders", preview.path("tableNames").get(0).asText());
+        assertEquals(64, preview.path("previewHash").asText().length());
         verify(service).preview(APP, "DATASOURCE", null);
         verifyNoMoreInteractions(service);
     }
 
     /**
-     * 业务拒绝也产生结果和最终状态，不把异常变成不完整事件流。
+     * 业务拒绝返回原业务码和相应 HTTP 状态。
      */
     @Test
-    void businessFailureCompletesLifecycle() throws Exception {
+    void businessFailureReturnsJsonError() throws Exception {
         when(service.confirm(eq(APP), eq("DATASOURCE"), isNull(),
                 any(CleanupConfirmation.class), eq(Actor.system()))).thenThrow(
                 new BizException(ResourceErrorCode.INVALID_ARGUMENT));
-        List<JsonNode> result = events("{\"action\":\"CONFIRM\",\"scope\":\"DATASOURCE\",\"previewHash\":\"x\"}");
-        assertEquals("INVALID_ARGUMENT", result.get(result.size() - 1).path("result").path("code").asText());
-        assertTrue(result.stream().anyMatch(e -> "RESOURCE_CLEANUP_ERROR".equals(e.path("name").asText())));
+        JsonNode result = reply("{\"action\":\"CONFIRM\",\"scope\":\"DATASOURCE\",\"previewHash\":\"x\"}",
+                400, "INVALID_ARGUMENT");
+        assertTrue(result.path("body").isNull());
     }
 
     /**
@@ -114,8 +108,7 @@ class ResourceCleanupControllerTest {
      */
     @Test
     void rejectsInvalidOperationId() throws Exception {
-        List<JsonNode> result = events("{\"action\":\"STATUS\",\"operationId\":\"9999999999999999999\"}");
-        assertEquals("INVALID_ARGUMENT", result.get(result.size() - 1).path("result").path("code").asText());
+        reply("{\"action\":\"STATUS\",\"operationId\":\"9999999999999999999\"}", 400, "INVALID_ARGUMENT");
         verifyNoInteractions(service);
     }
 

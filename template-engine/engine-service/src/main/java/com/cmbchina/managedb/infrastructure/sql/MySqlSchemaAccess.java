@@ -229,6 +229,36 @@ public final class MySqlSchemaAccess {
     }
 
     /**
+     * 只读取固定挂载中的真实表 DDL，库名和表名均按单个标识符引用。
+     */
+    public Optional<String> readDdl(long id, String raw) {
+        String name = tableKey(id, raw);
+        String schema = mounts.schemaName(id);
+        String sql = "SHOW CREATE TABLE `" + schema.replace("`", "``") + "`.`" + name.replace("`", "``") + "`";
+        try (Connection c = mounts.openConnection(id); Statement statement = c.createStatement()) {
+            statement.setQueryTimeout(metadataTimeout);
+            try (ResultSet rows = statement.executeQuery(sql)) {
+                if (!rows.next()) {
+                    return Optional.empty();
+                }
+                if (!"Create Table".equalsIgnoreCase(rows.getMetaData().getColumnLabel(2))) {
+                    throw new BizException(ResourceErrorCode.SQL_UNSUPPORTED);
+                }
+                String ddl = rows.getString(2);
+                if (ddl == null || ddl.trim().isEmpty()) {
+                    throw unavailable();
+                }
+                return Optional.of(ddl);
+            }
+        } catch (SQLException error) {
+            if ("42S02".equals(error.getSQLState())) {
+                return Optional.empty();
+            }
+            throw unavailable();
+        }
+    }
+
+    /**
      * 只判断其他表引用，避免返回其他数据源资源的名称或结构。
      */
     public boolean incoming(long id, String raw) {
@@ -276,9 +306,39 @@ public final class MySqlSchemaAccess {
         } else {
             parser.parse(sql);
         }
+        return executeChecked(id, sql);
+    }
+
+    /** 解析单条 ALTER，返回未限定的目标表名。 */
+    public String parseAlterTable(String sql, boolean allowColumnRemoval) {
+        return MySqlAlterTableParser.tableName(sql, parser, allowColumnRemoval);
+    }
+
+    /** 严格模式下执行受控 ALTER，避免服务器静默截断数据。 */
+    public SqlExecutionResult executeAlter(long id, String sql) {
+        parseAlterTable(sql, true);
+        return executeChecked(id, sql, true);
+    }
+
+    /**
+     * 只在语法经过校验后发送一次 JDBC 语句。
+     */
+    private SqlExecutionResult executeChecked(long id, String sql) {
+        return executeChecked(id, sql, false);
+    }
+
+    /** 在同一连接检查严格模式，随后仅发送一次写入语句。 */
+    private SqlExecutionResult executeChecked(long id, String sql, boolean requireStrictMode) {
         boolean sent = false;
         try (Connection c = mounts.openConnection(id); Statement s = c.createStatement()) {
             s.setQueryTimeout(sqlTimeout);
+            if (requireStrictMode) {
+                try (ResultSet mode = s.executeQuery("SELECT @@SESSION.sql_mode")) {
+                    if (!mode.next() || !strictSqlMode(mode.getString(1))) {
+                        return new SqlExecutionResult(SqlExecutionResult.Outcome.NOT_SENT, "SQL_UNSUPPORTED");
+                    }
+                }
+            }
             sent = true;
             s.execute(sql);
             return new SqlExecutionResult(SqlExecutionResult.Outcome.ACKNOWLEDGED, null);
@@ -287,11 +347,21 @@ public final class MySqlSchemaAccess {
                 return new SqlExecutionResult(SqlExecutionResult.Outcome.NOT_SENT, "DATABASE_UNAVAILABLE");
             }
             String state = e.getSQLState();
-            if (state != null && (state.startsWith("42") || state.startsWith("23"))) {
+            if (state != null && (state.startsWith("42") || state.startsWith("23")
+                    || requireStrictMode && state.startsWith("22"))) {
                 return new SqlExecutionResult(SqlExecutionResult.Outcome.REJECTED, "SQL_EXECUTION_FAILED");
             }
             return new SqlExecutionResult(SqlExecutionResult.Outcome.UNKNOWN, "EXECUTION_UNKNOWN");
         }
+    }
+
+    /** 识别 MySQL 会话中启用的严格模式。 */
+    private static boolean strictSqlMode(String value) {
+        if (value == null) return false;
+        for (String mode : value.split(",")) {
+            if ("STRICT_ALL_TABLES".equals(mode) || "STRICT_TRANS_TABLES".equals(mode)) return true;
+        }
+        return false;
     }
 
     /**

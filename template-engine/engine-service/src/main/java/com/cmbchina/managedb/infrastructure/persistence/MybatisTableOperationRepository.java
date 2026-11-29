@@ -211,7 +211,8 @@ public final class MybatisTableOperationRepository implements TableOperationRepo
      */
     @Override
     public void begin(TableOperation op, TableBinding.Status expectedStatus) {
-        if (op.getMode() != TableOperation.Mode.CREATE && op.getMode() != TableOperation.Mode.REBUILD) {
+        if (op.getMode() != TableOperation.Mode.CREATE && op.getMode() != TableOperation.Mode.REBUILD
+                && op.getMode() != TableOperation.Mode.ALTER) {
             throw new BizException(ResourceErrorCode.INVALID_ARGUMENT);
         }
         tx("repository.begin", write, () -> {
@@ -223,7 +224,7 @@ public final class MybatisTableOperationRepository implements TableOperationRepo
             resource.claim(op.getId());
             TableBindingPo row = tables.lock(op.getDatasourceId(), op.getTableName());
             if (row == null) {
-                if (expectedStatus != null || op.getMode() == TableOperation.Mode.REBUILD) {
+                if (expectedStatus != null || op.getMode() != TableOperation.Mode.CREATE) {
                     throw new BizException(ResourceErrorCode.TABLE_BINDING_CONFLICT);
                 }
                 row = new TableBindingPo();

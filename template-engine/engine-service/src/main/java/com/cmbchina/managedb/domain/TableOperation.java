@@ -16,7 +16,7 @@ import java.util.Map;
  */
 @Getter
 public final class TableOperation {
-    public enum Mode {CREATE_BATCH, CREATE, REBUILD, DROP, RELEASE}
+    public enum Mode {CREATE_BATCH, CREATE, REBUILD, ALTER, DROP, RELEASE}
 
     public enum Status {RUNNING, SUCCEEDED, FAILED, UNKNOWN}
 
@@ -77,7 +77,7 @@ public final class TableOperation {
      */
     public static TableOperation start(long id, String datasourceKey, long datasourceId, String tableName, String sql, Mode mode, boolean satisfied,
                                        Actor actor) {
-        if (mode != Mode.CREATE && mode != Mode.REBUILD) {
+        if (mode != Mode.CREATE && mode != Mode.REBUILD && mode != Mode.ALTER) {
             throw new BizException(ResourceErrorCode.INVALID_ARGUMENT);
         }
         List<Step> steps = new ArrayList<>();

@@ -236,6 +236,14 @@ public final class ConfiguredDatabaseSchemas implements DatabaseSchemaPort, Auto
     }
 
     /**
+     * 从固定挂载读取实际建表语句。
+     */
+    @Override
+    public Optional<String> readTableDdl(long datasourceId, String name) {
+        return sqlAccess.readDdl(datasourceId, name);
+    }
+
+    /**
      * 检查其他表的引用。
      */
     @Override
@@ -249,6 +257,18 @@ public final class ConfiguredDatabaseSchemas implements DatabaseSchemaPort, Auto
     @Override
     public SqlExecutionResult execute(long datasourceId, String sql) {
         return sqlAccess.execute(datasourceId, sql);
+    }
+
+    /** 解析单表 ALTER 的目标表。 */
+    @Override
+    public String parseAlterTable(String sql, boolean allowColumnRemoval) {
+        return sqlAccess.parseAlterTable(sql, allowColumnRemoval);
+    }
+
+    /** 将受控 ALTER 交给数据源执行。 */
+    @Override
+    public SqlExecutionResult executeAlter(long datasourceId, String sql) {
+        return sqlAccess.executeAlter(datasourceId, sql);
     }
 
     /**

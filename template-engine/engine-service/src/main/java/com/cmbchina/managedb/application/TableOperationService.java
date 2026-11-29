@@ -30,7 +30,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 /**
- * 管理创建与重建，用户 SQL 不在管理事务或 HTTP 线程内执行。
+ * 管理创建、重建和保留数据升级，SQL 在工作线程内执行。
  */
 @Service
 @RequiredArgsConstructor
@@ -71,8 +71,51 @@ public class TableOperationService {
         support.requireReferences(datasourceKey, resource.getDatasourceId(), expected);
         TableOperation op = TableOperation.start(repository.nextId(), datasourceKey,
                 resource.getDatasourceId(), name, sql, mode, satisfied, actor);
+        return dispatch(op, binding.map(TableBinding::getStatus).orElse(null));
+    }
+
+    /** 受理用户确认的 ALTER，只允许操作当前应用已建成的表。 */
+    public TableOperationReceipt submitAlter(String rawKey, String tableName, String sql, boolean confirmed,
+                                             boolean allowColumnRemoval, Actor actor) {
+        if (!confirmed || tableName == null || tableName.isEmpty()) {
+            throw new BizException(ResourceErrorCode.INVALID_ARGUMENT);
+        }
+        String key = new DatasourceKey(rawKey).getValue();
+        long id = idleContext(key).getResource().getDatasourceId();
+        String name = support.alterTableName(id, sql, allowColumnRemoval);
+        if (!name.equals(tableName)) {
+            throw new BizException(ResourceErrorCode.TABLE_BINDING_CONFLICT);
+        }
+        TableBinding binding = repository.binding(id, name)
+                .orElseThrow(() -> new BizException(ResourceErrorCode.TABLE_BINDING_CONFLICT));
+        binding.requireOwner(key, id);
+        if (binding.getStatus() != TableBinding.Status.CREATED || !schemas.readTable(id, name).isPresent()) {
+            throw new BizException(ResourceErrorCode.TABLE_BINDING_CONFLICT);
+        }
+        return dispatch(TableOperation.start(repository.nextId(), key, id, name, sql,
+                TableOperation.Mode.ALTER, false, actor), TableBinding.Status.CREATED);
+    }
+
+    /**
+     * 确认资源没有进行中的表操作。
+     */
+    private CheckContext idleContext(String key) {
+        CheckContext context = repository.checkContext(key);
+        DatasourceResource resource = context.getResource();
+        resource.requireActive();
+        if (resource.getActiveOperationId() != null) {
+            throw new BizException(ResourceErrorCode.RESOURCE_BUSY);
+        }
+        return context;
+    }
+
+    /**
+     * 复用原有操作登记和工作线程，明确未发出的失败保留操作证据。
+     */
+    private TableOperationReceipt dispatch(TableOperation op, TableBinding.Status expectedStatus) {
+        String datasourceKey = op.getDatasourceKey();
         try (TableTaskDispatcher.Reservation slot = dispatcher.reserve()) {
-            repository.begin(op, binding.map(TableBinding::getStatus).orElse(null));
+            repository.begin(op, expectedStatus);
             try {
                 slot.dispatch(() -> run(datasourceKey, op.getId()));
             } catch (BizException rejected) {
@@ -157,6 +200,8 @@ public class TableOperationService {
                     step(op, index, expected, false);
                 }
                 index = op.getSteps().size() - 1;
+            } else if (op.getMode() == TableOperation.Mode.ALTER) {
+                runAlter(op);
             } else {
                 TableBinding binding = repository.binding(op.getDatasourceId(), op.getTableName())
                         .orElseThrow(() -> new BizException(ResourceErrorCode.TABLE_BINDING_CONFLICT));
@@ -174,8 +219,8 @@ public class TableOperationService {
                 step(op, index, expected, false);
             }
             op.finish(TableOperation.Status.SUCCEEDED, null);
-            if (op.getMode() == TableOperation.Mode.CREATE_BATCH) {
-                finishBatch(op);
+            if (op.getMode() == TableOperation.Mode.CREATE_BATCH || op.getMode() == TableOperation.Mode.ALTER) {
+                finishWithRecovery(op);
             } else {
                 repository.finish(op);
             }
@@ -185,6 +230,48 @@ public class TableOperationService {
             handleFailure(op, index, failure(e.getErrorCode().getErrorCodeStr(), false, false));
         } catch (RuntimeException e) {
             handleFailure(op, index, failure("EXECUTION_UNKNOWN", true, null));
+        }
+    }
+
+    /** 按已登记的 SQL 执行一次 ALTER，并记录回读结果。 */
+    private void runAlter(TableOperation op) {
+        long datasourceId = op.getDatasourceId();
+        String sql = op.getCreateSql();
+        String name = support.alterTableName(datasourceId, sql, true);
+        TableBinding binding = repository.binding(datasourceId, name)
+                .orElseThrow(() -> new BizException(ResourceErrorCode.TABLE_BINDING_CONFLICT));
+        binding.requireOwner(op.getDatasourceKey(), datasourceId);
+        if (!name.equals(op.getTableName()) || binding.getStatus() != TableBinding.Status.CREATED
+                || !schemas.readTable(datasourceId, name).isPresent()) {
+            throw failure("TABLE_BINDING_CONFLICT", false, false);
+        }
+
+        op.markRunning(0);
+        try {
+            repository.saveStep(op, null);
+        } catch (BizException error) {
+            if (error.getErrorCode() == ResourceErrorCode.OPERATION_ABANDONED) {
+                throw failure("OPERATION_ABANDONED", false, false);
+            }
+            throw failure("EXECUTION_UNKNOWN", true, false);
+        } catch (RuntimeException error) {
+            throw failure("EXECUTION_UNKNOWN", true, false);
+        }
+        SqlExecutionResult result = schemas.executeAlter(datasourceId, sql);
+        if (result.getOutcome() == SqlExecutionResult.Outcome.NOT_SENT) {
+            throw failure(result.getErrorCode(), false, false);
+        }
+        if (result.getOutcome() == SqlExecutionResult.Outcome.REJECTED) {
+            throw failure(result.getErrorCode(), false, true);
+        }
+        if (result.getOutcome() == SqlExecutionResult.Outcome.UNKNOWN || !schemas.readTable(datasourceId, name).isPresent()) {
+            throw failure("EXECUTION_UNKNOWN", true, true);
+        }
+        op.complete(0, TableOperation.StepStatus.SUCCEEDED, null, evidence(true, true, Collections.emptyList()));
+        try {
+            repository.saveStep(op, TableBinding.Status.CREATED);
+        } catch (RuntimeException error) {
+            throw failure("EXECUTION_UNKNOWN", true, true);
         }
     }
 
@@ -266,7 +353,7 @@ public class TableOperationService {
     /**
      * 终态保存失败时从持久化快照登记未知；无法保存则保留最后证据和占用。
      */
-    private void finishBatch(TableOperation op) {
+    private void finishWithRecovery(TableOperation op) {
         try {
             repository.finish(op);
         } catch (RuntimeException unavailable) {

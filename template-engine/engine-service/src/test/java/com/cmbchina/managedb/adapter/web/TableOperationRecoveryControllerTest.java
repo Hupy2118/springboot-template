@@ -9,6 +9,7 @@ import com.cmbchina.managedb.adapter.web.security.ServiceKeyFilter;
 import com.cmbchina.managedb.application.TableOperationRecoveryService;
 import com.cmbchina.managedb.application.TableOperationService;
 import com.cmbchina.managedb.adapter.web.dto.TableOperationView;
+import com.cmbchina.managedb.common.exception.BaseExceptionHandler;
 import com.cmbchina.managedb.domain.ResourceErrorCode;
 import com.cmbchina.managedb.domain.TableOperation;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -21,23 +22,20 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.nio.charset.StandardCharsets;
+
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * 验证确认、持久化状态与错误均处于 AG-UI 生命周期，且继续受服务密钥保护。
+ * 验证 JSON 确认信息、持久化处置状态和服务密钥。
  */
 class TableOperationRecoveryControllerTest {
     private static final String APP = "b0ddb23acc91";
@@ -56,28 +54,24 @@ class TableOperationRecoveryControllerTest {
         operations = mock(TableOperationService.class);
         mapper = new ObjectMapper().findAndRegisterModules();
         mvc = MockMvcBuilders.standaloneSetup(new TableOperationRecoveryController(recovery, operations))
-                .setControllerAdvice(new MockBeeResponseAdvice())
+                .setControllerAdvice(new BaseExceptionHandler(), new MockBeeResponseAdvice())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(mapper))
                 .addFilters(new ServiceKeyFilter("test-only-key", mapper)).build();
     }
 
     /**
-     * 解析真实 SSE data，验证事件顺序而不把 HTTP 成功当作处置完成。
+     * 读取一次 JSON 响应，校验 Bee 包装和 HTTP 状态。
      */
-    private List<JsonNode> events(String props) throws Exception {
-        MvcResult pending = mvc.perform(post(URL).servletPath(URL).header("Authorization", "Bearer test-only-key")
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"threadId\":\"t\",\"runId\":\"r\",\"forwardedProps\":" + props + "}"))
-                .andExpect(request().asyncStarted()).andReturn();
-        String body = mvc.perform(asyncDispatch(pending)).andExpect(status().isOk())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_EVENT_STREAM)).andReturn().getResponse().getContentAsString();
-        List<JsonNode> result = new ArrayList<>();
-        for (String line : body.split("\\r?\\n")) {
-            if (line.startsWith("data:")) {
-                result.add(mapper.readTree(line.substring(5)));
-            }
-        }
-        assertEquals("RUN_STARTED", result.get(0).path("type").asText());
-        return result;
+    private JsonNode reply(String props, int expectedStatus, String expectedCode) throws Exception {
+        MvcResult result = mvc.perform(post(URL).servletPath(URL).header("Authorization", "Bearer test-only-key")
+                        .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                        .content("{\"forwardedProps\":" + props + "}"))
+                .andExpect(status().is(expectedStatus))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON)).andReturn();
+        JsonNode payload = mapper.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8));
+        assertEquals(3, payload.size());
+        assertEquals(expectedCode, payload.path("returnCode").asText());
+        return payload;
     }
 
     /**
@@ -87,9 +81,10 @@ class TableOperationRecoveryControllerTest {
     void previewRequiresConfirmationWithoutMutation() throws Exception {
         TableOperation op = TableOperation.start(101L, APP, 1L, "orders", "CREATE TABLE orders(id bigint)", TableOperation.Mode.CREATE, false, Actor.system());
         when(operations.detail(APP, 101L)).thenReturn(new TableOperationView(op));
-        List<JsonNode> result = events("{\"action\":\"PREVIEW\"}");
-        assertTrue(result.stream().anyMatch(e -> "ABANDON_CONFIRMATION_REQUIRED".equals(e.path("name").asText())));
-        assertEquals("RUN_FINISHED", result.get(result.size() - 1).path("type").asText());
+        JsonNode preview = reply("{\"action\":\"PREVIEW\"}", 200, "SUC0000").path("body");
+        assertTrue(preview.path("confirmationRequired").asBoolean());
+        assertTrue(preview.path("message").isTextual());
+        assertEquals("101", preview.path("operation").path("operationId").asText());
         verifyNoInteractions(recovery);
     }
 
@@ -102,20 +97,18 @@ class TableOperationRecoveryControllerTest {
         op.finish(TableOperation.Status.UNKNOWN, "EXECUTION_UNKNOWN");
         op.requestAbandon("停止", Actor.system());
         when(recovery.requestAbandon(APP, 101L, "停止", true, Actor.system())).thenReturn(new TableOperationView(op));
-        List<JsonNode> result = events("{\"action\":\"CONFIRM\",\"reason\":\"停止\",\"confirmed\":true}");
-        assertEquals("MANUAL_REQUIRED", result.get(result.size() - 1).path("result").path("recoveryState").asText());
-        assertTrue(result.stream().anyMatch(e -> "STATE_SNAPSHOT".equals(e.path("type").asText())));
+        JsonNode operation = reply("{\"action\":\"CONFIRM\",\"reason\":\"停止\",\"confirmed\":true}", 200, "SUC0000").path("body");
+        assertEquals("MANUAL_REQUIRED", operation.path("executionResult").path("recoveryState").asText());
     }
 
     /**
-     * 业务失败以 RUN_ERROR 结束，不能继续发 RUN_FINISHED。
+     * 拒绝申请时返回明确 JSON 错误。
      */
     @Test
-    void rejectedConfirmationEndsWithRunError() throws Exception {
+    void rejectedConfirmationReturnsJsonError() throws Exception {
         when(recovery.requestAbandon(APP, 101L, "停止", false, Actor.system())).thenThrow(new BizException(ResourceErrorCode.INVALID_ARGUMENT));
-        List<JsonNode> result = events("{\"action\":\"CONFIRM\",\"reason\":\"停止\"}");
-        assertEquals("RUN_ERROR", result.get(result.size() - 1).path("type").asText());
-        assertFalse(result.stream().anyMatch(e -> "RUN_FINISHED".equals(e.path("type").asText())));
+        JsonNode result = reply("{\"action\":\"CONFIRM\",\"reason\":\"停止\"}", 400, "INVALID_ARGUMENT");
+        assertTrue(result.path("body").isNull());
     }
 
     /**

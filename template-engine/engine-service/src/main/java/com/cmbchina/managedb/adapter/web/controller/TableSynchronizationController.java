@@ -4,6 +4,7 @@ import com.cmb.bee.web.annotations.BeeResponseBody;
 import com.cmbchina.managedb.adapter.web.dto.BatchOperationRequest;
 import com.cmbchina.managedb.adapter.web.dto.CheckRequest;
 import com.cmbchina.managedb.adapter.web.dto.OperationRequest;
+import com.cmbchina.managedb.adapter.web.dto.TableAlterRequest;
 import com.cmbchina.managedb.adapter.web.security.ActorFilter;
 import com.cmbchina.managedb.application.BatchTableOperationService;
 import com.cmbchina.managedb.application.TableOperationService;
@@ -48,6 +49,16 @@ public class TableSynchronizationController {
         Actor actor = (Actor)httpRequest.getAttribute(ActorFilter.ACTOR_ATTRIBUTE);
         return operations.submit(datasourceKey, request.getMode(), request.getSql(),
                 Boolean.TRUE.equals(request.getAllowDataLoss()), actor == null ? Actor.system() : actor);
+    }
+
+    /** 返回异步操作回执，最终结果通过原表操作接口查询。 */
+    @PostMapping(value = "/table-alters", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public TableOperationReceipt submitAlter(@PathVariable String datasourceKey, @RequestBody TableAlterRequest request,
+                                             HttpServletRequest httpRequest) {
+        Actor actor = (Actor) httpRequest.getAttribute(ActorFilter.ACTOR_ATTRIBUTE);
+        return operations.submitAlter(datasourceKey, request.getTableName(), request.getSql(),
+                Boolean.TRUE.equals(request.getConfirmed()), Boolean.TRUE.equals(request.getAllowColumnRemoval()),
+                actor == null ? Actor.system() : actor);
     }
 
     /**

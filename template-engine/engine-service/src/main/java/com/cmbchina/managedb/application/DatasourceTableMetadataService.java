@@ -3,6 +3,7 @@ package com.cmbchina.managedb.application;
 import com.cmb.bee.commons.exceptions.BizException;
 import com.cmbchina.managedb.adapter.web.dto.DatasourceTablesView;
 import com.cmbchina.managedb.adapter.web.dto.TableColumnsView;
+import com.cmbchina.managedb.adapter.web.dto.TableDdlView;
 import com.cmbchina.managedb.domain.DatabaseSchemaPort;
 import com.cmbchina.managedb.domain.DatasourceResource;
 import com.cmbchina.managedb.domain.ResourceErrorCode;
@@ -74,6 +75,24 @@ public class DatasourceTableMetadataService {
                     .orElseThrow(() -> new BizException(ResourceErrorCode.RESOURCE_NOT_FOUND));
             requireReadableBinding(resource, name);
             return new TableColumnsView(datasourceKey, actual);
+        });
+    }
+
+    /**
+     * 读取当前应用已建成的物理表 DDL，复用元数据的归属与读冲突检查。
+     */
+    public TableDdlView ddl(String rawDatasourceKey, String rawTableName) {
+        String datasourceKey = new DatasourceKey(rawDatasourceKey).getValue();
+        TableReadConflictGuard.Check before = guard.before(datasourceKey);
+        before.requireClear(Collections.emptySet());
+        DatasourceResource resource = before.resource();
+        String name = schemas.tableKey(resource.getDatasourceId(), rawTableName);
+        return guard.readTable(before, name, () -> {
+            requireReadableBinding(resource, name);
+            String sql = schemas.readTableDdl(resource.getDatasourceId(), name)
+                    .orElseThrow(() -> new BizException(ResourceErrorCode.RESOURCE_NOT_FOUND));
+            requireReadableBinding(resource, name);
+            return new TableDdlView(datasourceKey, name, sql);
         });
     }
 

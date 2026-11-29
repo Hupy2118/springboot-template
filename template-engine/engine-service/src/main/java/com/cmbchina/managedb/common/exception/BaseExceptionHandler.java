@@ -36,6 +36,8 @@ public class BaseExceptionHandler {
             case "PRIMARY_KEY_REQUIRED":
             case "INVALID_ARGUMENT":
             case "INVALID_RESOURCE_ARGUMENT":
+            case "QUERY_FILTER_UNSUPPORTED":
+            case "TABLE_DATA_TOO_LARGE":
                 status = HttpStatus.BAD_REQUEST;
                 break;
             case "SEED_REQUEST_TOO_LARGE":
@@ -46,6 +48,9 @@ public class BaseExceptionHandler {
             case "TABLE_BINDING_CONFLICT":
             case "STRUCTURE_MISMATCH":
             case "RESOURCE_BUSY":
+            case "CLEANUP_PREVIEW_CHANGED":
+            case "TABLE_REFERENCED":
+            case "TABLE_DATA_UNSUPPORTED":
                 status = HttpStatus.CONFLICT;
                 break;
             case "RESOURCE_NOT_FOUND":

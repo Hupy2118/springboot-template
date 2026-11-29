@@ -5,14 +5,12 @@ import lombok.Getter;
 import lombok.Setter;
 
 /**
- * 清理 AG-UI 输入，不接受任意 SQL、Schema 或数据库挂载。
+ * 清理请求只接受预览、确认和状态查询所需的业务参数。
  */
 @Getter
 @Setter
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class ResourceCleanupRequest {
-    private String threadId;
-    private String runId;
     private Props forwardedProps;
 
     /**

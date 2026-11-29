@@ -32,6 +32,12 @@ public class TableSqlSupport {
                 parsed.getStructure().canonicalTables(name -> schemas.tableKey(datasourceId, name)));
     }
 
+    /** 限制 ALTER 长度并规范化表名用于校验归属。 */
+    public String alterTableName(long datasourceId, String sql, boolean allowColumnRemoval) {
+        settings.validateSql(sql);
+        return schemas.tableKey(datasourceId, schemas.parseAlterTable(sql, allowColumnRemoval));
+    }
+
     /**
      * 外键只能引用本应用建成表或本次新表自身，先检查归属再读结构。
      */

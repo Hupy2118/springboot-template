@@ -30,7 +30,8 @@ public final class TableOperationCodec {
     public String content(TableOperation op) {
         Map<String, Object> json = new LinkedHashMap<>();
         json.put("tableNames", op.getTableNames());
-        json.put("allowDataLoss", op.getMode() != TableOperation.Mode.CREATE && op.getMode() != TableOperation.Mode.CREATE_BATCH);
+        json.put("allowDataLoss", op.getMode() == TableOperation.Mode.REBUILD || op.getMode() == TableOperation.Mode.DROP
+                || op.getMode() == TableOperation.Mode.RELEASE);
         json.put("existingSatisfied", op.isExistingSatisfied());
         List<String> sqls = new ArrayList<>();
         if (op.getMode() == TableOperation.Mode.CREATE_BATCH) {
@@ -62,6 +63,8 @@ public final class TableOperationCodec {
                 return "CREATE_TABLE";
             case REBUILD:
                 return "REBUILD_TABLE";
+            case ALTER:
+                return "ALTER_TABLE";
             case DROP:
                 return "DROP_TABLE";
             case RELEASE:
@@ -82,6 +85,8 @@ public final class TableOperationCodec {
                 return TableOperation.Mode.CREATE;
             case "REBUILD_TABLE":
                 return TableOperation.Mode.REBUILD;
+            case "ALTER_TABLE":
+                return TableOperation.Mode.ALTER;
             case "DROP_TABLE":
                 return TableOperation.Mode.DROP;
             case "RELEASE_DATASOURCE":

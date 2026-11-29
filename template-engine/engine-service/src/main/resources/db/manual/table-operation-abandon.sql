@@ -131,7 +131,7 @@ v_snapshot_result = v_result;
     IF
 v_resource_datasource <> p_datasource_id OR v_operation_datasource <> p_datasource_id
        OR v_resource_deleted <> 0 OR v_operation_deleted <> 0
-       OR v_action NOT IN ('CREATE_TABLE', 'CREATE_TABLE_BATCH', 'REBUILD_TABLE', 'DROP_TABLE', 'RELEASE_DATASOURCE')
+       OR v_action NOT IN ('CREATE_TABLE', 'CREATE_TABLE_BATCH', 'REBUILD_TABLE', 'ALTER_TABLE', 'DROP_TABLE', 'RELEASE_DATASOURCE')
        OR NOT (JSON_TYPE(v_content) <=> 'OBJECT') OR NOT (JSON_TYPE(v_result) <=> 'OBJECT') THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '资源归属、挂载、有效性或操作内容不符合当前合同';
 END IF;
