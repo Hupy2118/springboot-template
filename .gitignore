@@ -1,5 +1,5 @@
 target
 .pnpm-store
 .workbench/
-
+.idea/
 .standalone-build/
