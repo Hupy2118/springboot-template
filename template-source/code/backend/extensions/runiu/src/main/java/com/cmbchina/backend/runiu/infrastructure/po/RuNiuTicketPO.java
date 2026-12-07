@@ -18,7 +18,7 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 @Data
 @TableName(value = "runiu_task", autoResultMap = true)
-public class RuNiuTicketPO extends BaseEntity {
+public class RuNiuTicketPO {
     @TableId(type = IdType.AUTO)
     private Integer id;
     /**
