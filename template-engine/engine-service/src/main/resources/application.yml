@@ -39,3 +39,6 @@ managed-database:
 
 mybatis-plus:
   mapper-locations: classpath*:mybatis/**/*.xml
+
+studio-version-effort:
+  service-key: ${DEVAGENTSTUDIO_VERSION_EFFORT_SERVICE_KEY:}
