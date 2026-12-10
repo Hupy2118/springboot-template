@@ -1,5 +1,12 @@
 {
   "schemaVersion": 1,
+  "excludedExtensions": [
+    {
+      "id": "runiu",
+      "expectedSourceSha256": "e9177ebccad34fdc9d76736614b61c6cff5a37f2ea65ca614456fe3a83745518",
+      "reason": "Runiu requires private Bee and enterprise OAuth dependencies"
+    }
+  ],
   "operations": [
     {
       "type": "replace",
@@ -19,7 +26,7 @@
       "type": "replace",
       "target": "backend/base/pom.xml",
       "source": "overlays/backend/base/pom.xml",
-      "expectedSourceSha256": "ed0a54877a0124c850f647bab0c775098022e81318405ae37ec126c370cd81c6",
+      "expectedSourceSha256": "066a6c0eca3f06922ff6ec37b3ce9bccbec7aefaaa17420d31124069a6c6ea5b",
       "reason": "Use public Maven/MySQL locally; preserve formal source and projection contract"
     },
     {

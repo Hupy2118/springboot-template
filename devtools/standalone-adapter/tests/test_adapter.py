@@ -53,6 +53,28 @@ class OverlayTests(unittest.TestCase):
             with self.subTest(op=op), self.assertRaises(ValueError):self.apply(op)
         with self.assertRaises(ValueError):self.apply(self.op('replace'),self.op('remove'))
 
+    def test_excluded_extension_covers_both_sides_and_rejects_drift(self):
+        excluded_files = {
+            'backend/extensions/sample/extension.yaml': b'id: sample\n',
+            'backend/extensions/sample/src/Sample.java': b'class Sample {}\n',
+            'frontend/extensions/sample/extension.yaml': b'id: sample\n',
+        }
+        unrelated = {'backend/extensions/sample-extra/extension.yaml': b'id: sample-extra\n'}
+        self.source.update(excluded_files | unrelated)
+        exclusion = {'id': 'sample', 'reason': 'Private dependencies',
+                     'expectedSourceSha256': a.digest(a.encode(a.inventory(excluded_files)))}
+        manifest = {'schemaVersion': 1, 'operations': [], 'excludedExtensions': [exclusion]}
+        output, changes = a.apply(self.source, self.adapter, manifest)
+        self.assertEqual(output, {'backend/base/a.txt': self.source['backend/base/a.txt']} | unrelated)
+        self.assertEqual(changes[0]['type'], 'exclude-extension')
+        manifest['operations'] = [self.op('add', target='backend/extensions/sample/src/Extra.java')]
+        with self.assertRaisesRegex(ValueError, 'overlaps file operations'):
+            a.apply(self.source, self.adapter, manifest)
+        manifest['operations'] = []
+        self.source['backend/extensions/sample/src/Extra.java'] = b'class Extra {}\n'
+        with self.assertRaisesRegex(ValueError, 'excluded extension SHA256 mismatch: sample'):
+            a.apply(self.source, self.adapter, manifest)
+
     def test_symlink_case_and_binary_rejected(self):
         (self.adapter/'link').symlink_to(self.adapter/'new.txt')
         with self.assertRaises(ValueError): self.apply(self.op('replace',source='link'))
