@@ -149,6 +149,8 @@ def release(adapter, source):
 
 def apply(source, adapter, manifest):
     require(manifest.get('schemaVersion') == 1 and isinstance(manifest.get('operations'), list), 'invalid manifest')
+    excluded = manifest.get('excludedExtensions', [])
+    require(isinstance(excluded, list), 'invalid excludedExtensions')
     output, changes, touched = dict(source), [], set()
     for op in manifest['operations']:
         target, kind = op['target'], op['type']
@@ -182,6 +184,22 @@ def apply(source, adapter, manifest):
         changes.append({'target': target, 'type': kind, 'reason': op['reason'],
                         'beforeSha256': digest(before) if before is not None else None,
                         'afterSha256': digest(after) if after is not None else None})
+    for extension in excluded:
+        extension_id = extension['id']
+        require(re.fullmatch(r'[a-z0-9][a-z0-9_-]*', extension_id), 'invalid excluded extension id: ' + extension_id)
+        require(extension.get('reason'), 'missing exclusion reason: ' + extension_id)
+        prefixes = (f'frontend/extensions/{extension_id}/', f'backend/extensions/{extension_id}/')
+        require(any(prefix + 'extension.yaml' in output for prefix in prefixes),
+                'missing excluded extension: ' + extension_id)
+        require(not any(path.startswith(prefixes) for path in touched),
+                'excluded extension overlaps file operations: ' + extension_id)
+        files = {path: data for path, data in output.items() if path.startswith(prefixes)}
+        before = digest(encode(inventory(files)))
+        require(before == extension.get('expectedSourceSha256'), 'excluded extension SHA256 mismatch: ' + extension_id)
+        for path in files:
+            del output[path]
+        changes.append({'target': extension_id, 'type': 'exclude-extension', 'reason': extension['reason'],
+                        'beforeSha256': before, 'afterSha256': None})
     validate_files(output)
     return output, changes
 

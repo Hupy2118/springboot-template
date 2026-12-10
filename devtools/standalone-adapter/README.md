@@ -46,6 +46,8 @@ Login Manifest 从正式源精确派生，不再维护整份 Overlay。`standalo
 
 `patch` 文件采用 JSON 精确片段格式 `{ "before": "...", "after": "..." }`：旧片段必须出现恰好一次，结果还必须匹配 `expectedResultSha256`，不调用模糊补丁工具。Bootstrap 主体未复制重写，仅修改 JDBC URL 家族和对应错误标签。
 
+`excludedExtensions` 按能力 ID 从 Standalone Release 排除双端扩展。Runiu 依赖企业 Bee 和 OAuth 库，仅在正式模式提供。每项 `expectedSourceSha256` 校验扩展 Runtime 文件清单的 SHA-256，清单由 `inventory` 生成、以 `encode` 序列化。新增、删除或修改扩展文件后，需要重新审核并更新校验值。
+
 复制边界与 `CodeTemplateReleaseLoader` 的 ownership roots 对齐：Contracts、两端 Base、Extension Manifest 和 Loader 使用的子树；不遍历 assembly、workspace、profiles；排除 node_modules/build/target、`.env`、macOS 缓存。所有输入须为 UTF-8 普通文件，拒绝 symlink、二进制、路径越界和大小写碰撞。
 
 Standalone Revision 采用 `YYYY.MM.DD.N`，本地编号区间 `1000..999999`；这只是本地约定，不能保证跨仓库永不碰撞。正式 Source Revision 必须和 `release.yaml.sourceRevision` 一致。**变更上游 Runtime 输入、清单、覆盖内容或构造脚本后，人工审核并提升 standaloneRevision**。同一 Revision 的 fingerprint 写入 `.standalone-build/releases/`，禁止以不同内容重新发布；仅 Git SHA 改变而输入相同可复用并记录原因。不要删除版本台账来绕过检查。
