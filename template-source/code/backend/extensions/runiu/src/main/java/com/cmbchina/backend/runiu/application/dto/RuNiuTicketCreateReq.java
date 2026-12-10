@@ -21,13 +21,6 @@ public class RuNiuTicketCreateReq {
      */
     @NotEmpty(message = "业务key，用以查询此业务下是否有正在进行的工单不能为空")
     private String businessKey;
-    /**
-     * 当前业务所携带的数据类型，工单完成时会反到mq里，以便上游业务处理消息
-     */
-    private String businessDataType;
-    /**
-     * 当前业务所携带的数据，当流程系统工单完成后需要将data返给业务
-     */
-    private Object businessData;
+
 }
 
