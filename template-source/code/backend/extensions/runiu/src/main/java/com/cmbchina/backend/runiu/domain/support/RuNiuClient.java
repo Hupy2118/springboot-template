@@ -10,7 +10,6 @@ import com.cmbchina.backend.runiu.application.dto.QueryRuNiuUserResp;
 import com.cmbchina.backend.runiu.application.dto.RuNiuUserDTO;
 import com.cmbchina.backend.runiu.application.dto.ReleaseConfirmItem;
 import com.cmbchina.backend.runiu.application.dto.RuNiuTicketDTO;
-import com.cmbchina.xcode.common.user.BaseUserDataThreadHolder;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.http.HttpEntity;
@@ -31,9 +30,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import static com.cmbchina.xcode.basic.core.errorcodes.BasicErrorCode.REMOTE_CALL_ERROR;
-import static com.cmbchina.xcode.basic.core.errorcodes.BasicErrorCode.RUNIU_TICKET_CREATE_ERROR;
-
+import static com.cmbchina.backend.runiu.domain.errorcode.BasicErrorCode.REMOTE_CALL_ERROR;
+import static com.cmbchina.backend.runiu.domain.errorcode.BasicErrorCode.RUNIU_TICKET_CREATE_ERROR;
 /**
  * 模板代码：封装对接流程系统创建并提交工单的接口
  * 基于 RuNiuClient#createSubmitTicket 及其依赖链裁剪生成，仅保留创建提交工单所需能力
@@ -58,7 +56,8 @@ public class RuNiuClient {
      */
     public RuNiuTicketDTO createSubmitTicket(List<ReleaseConfirmItem> fields, String relatedKey) {
         MultiValueMap<String, Object> params = new LinkedMultiValueMap<>(16);
-        params.add("username", getYhtId(BaseUserDataThreadHolder.get().getUserNo()));
+        // 这里暂时写死为80306488 后续需要依赖统一的interceptor来达到目的
+        params.add("username", "80306488");
         params.add("fields", fields);
         params.add("related_key", relatedKey);
         HttpHeaders headers = new HttpHeaders();

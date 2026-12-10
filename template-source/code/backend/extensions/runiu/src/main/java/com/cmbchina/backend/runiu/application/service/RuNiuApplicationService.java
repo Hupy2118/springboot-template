@@ -4,7 +4,7 @@ import com.cmbchina.backend.runiu.domain.support.RuNiuClient;
 import com.cmbchina.backend.runiu.domain.RuNiuTicket;
 import com.cmbchina.backend.runiu.application.dto.RuNiuTicketCreateReq;
 import com.cmbchina.backend.runiu.application.dto.RuNiuTicketDTO;
-import com.cmbchina.backend.runiu.domain.support.RuNiuTicketRepository;
+import com.cmbchina.backend.runiu.domain.repository.RuNiuTicketRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;

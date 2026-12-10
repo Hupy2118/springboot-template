@@ -1,0 +1,38 @@
+id: runiu
+requires: []
+contributes:
+  applicationAnnotations: []
+  applicationYaml:
+    runiu:
+      template:
+        create-ru-niu-ticket-url: ${RUNIU_CREATE_TICKET_URL}
+        query-user-url: ${RUNIU_QUERY_USER_URL}
+  applicationProfileYaml:
+    dev:
+      runiu:
+        template:
+          create-ru-niu-ticket-url: https://runiu-apigw-v2.paasuat.cmbchina.cn/o/ai-workflow/api/external/ticket/create_submit_ticket/
+          query-user-url: https://runiu-apigw-o.idc.cmbchina.cn/o/user-saas/api/external/users/get_bk_user/
+  mavenDependencies:
+    - groupId: org.apache.commons
+      artifactId: commons-lang3
+      version: 3.12.0
+    - groupId: ZA21
+      artifactId: bee-starter-web
+      version: 5.10.25
+    - groupId: org.springframework.boot
+      artifactId: spring-boot-starter-validation
+      version: 2.7.18 # 提供 javax.validation @NotEmpty
+    - groupId: com.alibaba
+      artifactId: fastjson
+      version: 1.2.84 # 工程实际使用版本
+    - groupId: com.fasterxml.jackson.core
+      artifactId: jackson-annotations
+      version: 2.13.5 # 随 spring-boot-starter-web 传递引入，可不显式声明
+    - groupId: ZA21
+      artifactId: bee-commons
+      version: 5.10.25 # 提供 com.cmb.bee.commons.exceptions.BizException
+    - groupId: LC10.02
+      artifactId: oauth-client-starter
+      version: 1.1.7-RELEASE
+

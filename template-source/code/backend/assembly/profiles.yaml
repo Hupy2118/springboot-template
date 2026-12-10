@@ -9,8 +9,13 @@ authorization:
   extensions:
     - authorization
   editTarget: authorization
+runiu:
+  extensions:
+    - runiu
+  editTarget: runiu
 full:
   extensions:
     - login
     - authorization
+    - runiu
   editTarget: null
