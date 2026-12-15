@@ -20,7 +20,7 @@
 
 `src/apis/service.ts` 默认导出 `service`，导入方式为 `import service from '@/apis/service'`。当前客户端启用请求凭据，处理 Authorization 请求头/响应头与错误；统一响应的 `returnCode === 'SUC0000'` 时返回 `body`，其他业务返回码抛出 `ServiceResponseError`。业务模块收到的已经是 body，不要二次拆包。
 
-`src/config/appConfig.ts` 从构建时环境变量 `PUBLIC_APP_NAME`、`PUBLIC_APP_ICON`、`PUBLIC_THEME_PRIMARY_COLOR` 读取应用配置，并提供默认值。应用环境参数位于前端 `.env`；`src/config/applyTheme.ts` 在 React 挂载前设置主题变量，`src/App.tsx` 向 Ant Design 注入主题。
+`src/config/appConfig.ts` 从构建时环境变量 `PUBLIC_APP_NAME`、`PUBLIC_APP_ICON`、`PUBLIC_THEME_PRIMARY_COLOR` 读取应用配置，并提供默认值。应用环境参数位于前端 `.env`（其中 `BACKEND_URL` 用于 `rsbuild.config.ts` 的 `/api` 开发代理目标，默认 `http://127.0.0.1:8080`）；`src/config/applyTheme.ts` 在 React 挂载前设置主题变量，`src/App.tsx` 向 Ant Design 注入主题。
 
 ### 页面注册、路由与菜单
 

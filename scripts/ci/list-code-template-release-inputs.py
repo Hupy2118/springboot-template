@@ -107,6 +107,9 @@ def collect_inputs(template_source):
     frontend = code / "frontend"
     backend = code / "backend"
     add_tree(root, frontend / "base", result)
+    frontend_only = frontend / "frontend-only"
+    if runtime_entry_exists(root / frontend_only):
+        add_tree(root, frontend_only, result)
     add_tree(root, backend / "base", result)
     add_extension_inputs(root, frontend / "extensions", result, required_trees=("src",))
     add_extension_inputs(
