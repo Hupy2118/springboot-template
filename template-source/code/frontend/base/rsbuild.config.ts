@@ -7,6 +7,13 @@ const projectRoot = fileURLToPath(new URL('.', import.meta.url));
 const sourcePathLoader = fileURLToPath(
   new URL('./scripts/sourcePathLoader.cjs', import.meta.url),
 );
+const DEFAULT_API_PROXY_TARGET = 'http://127.0.0.1:8080';
+
+/** 读取 .env 或启动环境中的后端域作为 /api 开发代理目标，缺省回退本地后端。 */
+function resolveApiProxyTarget(): string {
+  const configured = process.env.BACKEND_URL?.trim();
+  return configured || DEFAULT_API_PROXY_TARGET;
+}
 
 const clientDefines = {
   'process.env.WORKS_ENV': JSON.stringify(process.env.WORKS_ENV ?? 'local'),
@@ -38,7 +45,7 @@ export default defineConfig({
     proxy: {
       '/api': {
         changeOrigin: true,
-        target: 'http://127.0.0.1:8080',
+        target: resolveApiProxyTarget(),
       },
     },
   },

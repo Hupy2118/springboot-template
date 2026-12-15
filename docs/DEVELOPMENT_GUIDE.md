@@ -291,9 +291,9 @@ mvn -f template-engine/pom.xml verify
 }
 ```
 
-Generate ZIP 包含 `frontend/`、`backend/`、`.devagentstudio/template-state.json` 及 Route Projector Contracts。Generate 仍输出 `schemaVersion: 3` 的 State，供后续 V4 Update 使用；Update 请求/操作包的 `protocolVersion: "4"` 与 State 的 Schema 版本是两个字段，不要手工将 State 版本改成 4。
+Generate ZIP 默认包含 `frontend/`、`backend/`、`.devagentstudio/template-state.json` 及 Route Projector Contracts；当 `requestedConfig.frontendOnly: true` 时进入纯前端生成模式，要求 `capabilities` 为空，仅交付以 `frontend/base/` 叠加 `frontend/frontend-only/`（纯前端适配版 `src/apis/service.ts`、`AGENTS.md` 等）后的 `frontend/`、`.devagentstudio/template-contracts/` 及 `.devagentstudio/template-state.json`，不包含 `backend/`。Generate 仍输出 `schemaVersion: 3` 的 State，供后续 V4 Update 使用；Update 请求/操作包的 `protocolVersion: "4"` 与 State 的 Schema 版本是两个字段，不要手工将 State 版本改成 4。
 
-首次 Generate 可在 `requestedConfig.applicationConfig` 中提交应用参数，必填 `appName`、`appIcon`、`theme.primaryColor`，可选 `auth` 和 `authorization.api`。`ApplicationConfigProjector` 将应用外观参数写入 `frontend/.env` 的 `PUBLIC_APP_NAME/PUBLIC_APP_ICON/PUBLIC_THEME_PRIMARY_COLOR`；启用 YHT 登录时写入 `PUBLIC_YHT_*` 并覆盖 `backend/src/main/resources/application-dev.yml` 中对应的 `yht.authentication.*` 标量；权限 API 参数写入同文件的 `yht.api.*`。`application.yml` 的 Bee 引用结构和 Profile 默认配置由 Base/Extension Manifest 提供，不能把私钥投影到前端。当前 Generate State 不包含 managedConfiguration 或认证参数；后续参数更新由调用方定点修改 `.env` 与 `application-dev.yml`。
+首次 Generate 可在 `requestedConfig.applicationConfig` 中提交应用参数，必填 `appName`、`appIcon`、`theme.primaryColor`，可选 `backendUrl`、`auth` 和 `authorization.api`。`ApplicationConfigProjector` 将应用外观参数与后端代理目标写入 `frontend/.env` 的 `PUBLIC_APP_NAME/PUBLIC_APP_ICON/PUBLIC_THEME_PRIMARY_COLOR/BACKEND_URL`（未传 `backendUrl` 时默认写入 `http://127.0.0.1:8080`，供 `frontend/rsbuild.config.ts` 的 `/api` 开发代理读取）；启用 YHT 登录时写入 `PUBLIC_YHT_*` 并覆盖 `backend/src/main/resources/application-dev.yml` 中对应的 `yht.authentication.*` 标量；权限 API 参数写入同文件的 `yht.api.*`。`application.yml` 的 Bee 引用结构和 Profile 默认配置由 Base/Extension Manifest 提供，不能把私钥投影到前端。当前 Generate State 不包含 managedConfiguration 或认证参数；后续参数更新由调用方定点修改 `.env` 与 `application-dev.yml`。
 
 Generate 与 Update 的 ZIP entry 按路径固定排序，时间固定为 ZIP DOS 本地时间 `1980-01-02 00:00:00`，避免时区造成额外差异。不要使用 Unix epoch 0：部分 Maven 资源复制实现会把源文件和不存在的目标均视作时间戳 0，跳过复制后因目标不存在而报错。验收解压工程时也应保留该固定时间，避免用写文件时的当前时间掩盖此类问题。V4 更新包每次生成随机 packageId，因此固定排序/时间不意味着整个 V4 ZIP 字节可重复。
 

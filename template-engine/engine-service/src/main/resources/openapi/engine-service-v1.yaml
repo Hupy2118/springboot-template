@@ -456,6 +456,9 @@ components:
           additionalProperties: { $ref: '#/components/schemas/CapabilityRequest' }
         applicationConfig:
           $ref: '#/components/schemas/ApplicationConfig'
+        frontendOnly:
+          type: boolean
+          description: Optional pure-frontend generation flag; when true, emits only frontend/ overlaid with frontend/frontend-only/ (no backend/) and requires empty capabilities
     UpdateRequestedConfigV4:
       type: object
       required: [capabilities]
@@ -472,6 +475,11 @@ components:
         appName: { type: string, minLength: 1, maxLength: 128 }
         appIcon: { type: string, minLength: 1, maxLength: 128 }
         theme: { type: object, required: [primaryColor], additionalProperties: false, properties: { primaryColor: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' } } }
+        backendUrl:
+          type: string
+          minLength: 1
+          maxLength: 2048
+          description: Optional HTTP/HTTPS backend proxy target projected to frontend/.env BACKEND_URL (defaults to http://127.0.0.1:8080 when omitted)
         auth:
           type: object
           nullable: true

@@ -3,6 +3,8 @@ package com.cmbchina.template.core.v3;
 import org.yaml.snakeyaml.DumperOptions;
 import org.yaml.snakeyaml.Yaml;
 
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -11,6 +13,7 @@ import java.util.Map;
 public final class ApplicationConfigProjector {
     public static final String FRONTEND_TARGET = "frontend/.env";
     public static final String BACKEND_TARGET = "backend/src/main/resources/application-dev.yml";
+    public static final String DEFAULT_BACKEND_URL = "http://127.0.0.1:8080";
     public static final String DEFAULT_END_URL = "https://one-account-gateway.paasuat.cmbchina.cn/auth-server/endsession";
     public static final String DEFAULT_LOGOUT_SHARE_JS = "https://one-account-gateway.paasuat.cmbchina.cn/logout-share/js/logoutShare.js";
     private ApplicationConfigProjector() { }
@@ -18,7 +21,7 @@ public final class ApplicationConfigProjector {
     @SuppressWarnings("unchecked")
     public static Map<String, Object> resolve(Map<String, Object> raw, Map<String, Map<String, Object>> capabilities) {
         if (raw == null) return null;
-        requireOnly(raw, "appName", "appIcon", "theme", "auth", "authorization");
+        requireOnly(raw, "appName", "appIcon", "theme", "backendUrl", "auth", "authorization");
         if (!raw.containsKey("appName") || !raw.containsKey("appIcon") || !raw.containsKey("theme")) bad("applicationConfig fields are invalid");
         Map<String, Object> result = new LinkedHashMap<String, Object>();
         result.put("appName", value(raw.get("appName"), "appName", 128));
@@ -27,9 +30,37 @@ public final class ApplicationConfigProjector {
         String color = value(theme.get("primaryColor"), "theme.primaryColor", 7);
         if (!color.matches("#[0-9A-Fa-f]{6}")) bad("theme.primaryColor must be a six-digit hex color");
         result.put("primaryColor", color);
+        result.put("backendUrl", raw.containsKey("backendUrl") ? resolveBackendUrl(raw.get("backendUrl")) : DEFAULT_BACKEND_URL);
         if (raw.containsKey("auth")) resolveAuth(map(raw.get("auth"), "auth"), capabilities, result);
         if (raw.containsKey("authorization")) resolveAuthorization(map(raw.get("authorization"), "authorization"), capabilities, result);
         return result;
+    }
+
+    /** 校验前端 /api 开发代理目标地址，仅接受无空白、无用户信息、无片段的 HTTP/HTTPS URL。 */
+    private static String resolveBackendUrl(Object raw) {
+        String url = value(raw, "backendUrl", 2048);
+        for (int i = 0; i < url.length(); i++) {
+            if (Character.isWhitespace(url.charAt(i))) bad("backendUrl must be a valid HTTP or HTTPS URL");
+        }
+        final URI uri;
+        try {
+            uri = new URI(url);
+        } catch (URISyntaxException exc) {
+            bad("backendUrl must be a valid HTTP or HTTPS URL");
+            return null;
+        }
+        String scheme = uri.getScheme();
+        if (scheme == null || (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme))) {
+            bad("backendUrl must be a valid HTTP or HTTPS URL");
+        }
+        if (uri.getHost() == null || uri.getHost().isEmpty()
+                || uri.getRawUserInfo() != null
+                || uri.getRawFragment() != null
+                || uri.getPort() == 0
+                || uri.getPort() > 65535) {
+            bad("backendUrl must be a valid HTTP or HTTPS URL");
+        }
+        return url;
     }
 
     private static void resolveAuth(Map<String, Object> auth, Map<String, Map<String, Object>> capabilities, Map<String, Object> result) {
@@ -74,12 +105,27 @@ public final class ApplicationConfigProjector {
 
     /** Applies only explicitly supplied leaf values; extension manifests own the default structure. */
     public static void applyToProject(Map<String, byte[]> files, Map<String, Object> config) {
+        applyToProject(files, config, false);
+    }
+
+    /** 按是否纯前端模式投影应用配置；纯前端模式仅写入 frontend/.env，不依赖后端配置文件。 */
+    public static void applyToProject(Map<String, byte[]> files, Map<String, Object> config, boolean frontendOnly) {
         if (config == null) return;
-        Map<String, Object> dev = yamlMap(files, BACKEND_TARGET);
+        String backendUrl = config.containsKey("backendUrl") ? (String) config.get("backendUrl") : DEFAULT_BACKEND_URL;
         StringBuilder env = new StringBuilder("# BEGIN DEVAGENTSTUDIO MANAGED: app-frontend\n")
                 .append("PUBLIC_APP_NAME=").append(dotenv((String) config.get("appName"))).append("\n")
                 .append("PUBLIC_APP_ICON=").append(dotenv((String) config.get("appIcon"))).append("\n")
-                .append("PUBLIC_THEME_PRIMARY_COLOR=").append(dotenv((String) config.get("primaryColor"))).append("\n");
+                .append("PUBLIC_THEME_PRIMARY_COLOR=").append(dotenv((String) config.get("primaryColor"))).append("\n")
+                .append("BACKEND_URL=").append(dotenv(backendUrl)).append("\n");
+        if (frontendOnly) {
+            if (config.containsKey("yhtClientId") || config.containsKey("baseUrl") || config.containsKey("viewId")) {
+                bad("frontendOnly mode does not support auth or authorization configuration");
+            }
+            env.append("# END DEVAGENTSTUDIO MANAGED: app-frontend\n");
+            files.put(FRONTEND_TARGET, env.toString().getBytes(StandardCharsets.UTF_8));
+            return;
+        }
+        Map<String, Object> dev = yamlMap(files, BACKEND_TARGET);
         if (config.containsKey("yhtClientId")) {
             putScalar(dev, "yht.authentication.client-id", config.get("yhtClientId"));
             putScalar(dev, "yht.authentication.private-key", config.get("privateKey"));

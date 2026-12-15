@@ -28,7 +28,8 @@ public final class EngineMapper {
     @SuppressWarnings("unchecked")
     public static Map<String, Object> requestedConfig(Object raw) {
         Map<String, Object> config = requireMap(raw, "BAD_REQUEST", "requestedConfig must be an object", 400);
-        if (!config.containsKey("capabilities") || config.size() > 2 || (config.size() == 2 && !config.containsKey("applicationConfig"))) throw bad("requestedConfig fields are invalid");
+        Set<String> allowed = new TreeSet<String>(Arrays.asList("capabilities", "applicationConfig", "frontendOnly"));
+        if (!config.containsKey("capabilities") || !allowed.containsAll(config.keySet())) throw bad("requestedConfig fields are invalid");
         Map<String, Object> capabilities = requireMap(config.get("capabilities"), "BAD_REQUEST", "requestedConfig.capabilities must be an object", 400);
         Map<String, Object> result = new TreeMap<String, Object>();
         for (Map.Entry<String, Object> entry : capabilities.entrySet()) {
@@ -44,6 +45,11 @@ public final class EngineMapper {
             result.put(id, normalized);
         }
         if (config.containsKey("applicationConfig")) result.put("applicationConfig", requireMap(config.get("applicationConfig"), "BAD_REQUEST", "requestedConfig.applicationConfig must be an object", 400));
+        if (config.containsKey("frontendOnly")) {
+            Object frontendOnly = config.get("frontendOnly");
+            if (!(frontendOnly instanceof Boolean)) throw bad("requestedConfig.frontendOnly must be a boolean");
+            result.put("frontendOnly", frontendOnly);
+        }
         return result;
     }
 

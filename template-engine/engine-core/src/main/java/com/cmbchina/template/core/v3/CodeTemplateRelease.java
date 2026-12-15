@@ -11,6 +11,7 @@ public final class CodeTemplateRelease {
     private final Map<String, byte[]> backendAgents;
     private final Map<String, byte[]> contracts;
     private final Map<String, byte[]> frontendBase;
+    private final Map<String, byte[]> frontendOnlyOverlay;
     private final Map<String, byte[]> backendBase;
     private final Map<String, ExtensionRelease> extensions;
 
@@ -18,16 +19,25 @@ public final class CodeTemplateRelease {
     public CodeTemplateRelease(String revision, Map<String, byte[]> contracts, Map<String, byte[]> frontendBase, Map<String, byte[]> backendBase,
                                Map<String, ExtensionRelease> extensions) {
         this(revision, contracts, frontendBase, backendBase, extensions,
-                Collections.<String, byte[]>emptyMap(), Collections.<String, byte[]>emptyMap());
+                Collections.<String, byte[]>emptyMap(), Collections.<String, byte[]>emptyMap(),
+                Collections.<String, byte[]>emptyMap());
     }
     public CodeTemplateRelease(String revision, Map<String, byte[]> contracts, Map<String, byte[]> frontendBase,
             Map<String, byte[]> backendBase, Map<String, ExtensionRelease> extensions,
             Map<String, byte[]> frontendAgents, Map<String, byte[]> backendAgents) {
+        this(revision, contracts, frontendBase, backendBase, extensions, frontendAgents, backendAgents,
+                Collections.<String, byte[]>emptyMap());
+    }
+    public CodeTemplateRelease(String revision, Map<String, byte[]> contracts, Map<String, byte[]> frontendBase,
+            Map<String, byte[]> backendBase, Map<String, ExtensionRelease> extensions,
+            Map<String, byte[]> frontendAgents, Map<String, byte[]> backendAgents,
+            Map<String, byte[]> frontendOnlyOverlay) {
         this.frontendAgents = copyBytes(frontendAgents);
         this.backendAgents = copyBytes(backendAgents);
         this.revision = revision;
         this.contracts = copyBytes(contracts);
         this.frontendBase = copyBytes(frontendBase);
+        this.frontendOnlyOverlay = copyBytes(frontendOnlyOverlay);
         this.backendBase = copyBytes(backendBase);
         this.extensions = Collections.unmodifiableMap(new LinkedHashMap<String, ExtensionRelease>(extensions));
     }
@@ -42,6 +52,8 @@ public final class CodeTemplateRelease {
     public Map<String, byte[]> backendAgents() { return copyBytes(backendAgents); }
     public String revision() { return revision; }
     public Map<String, byte[]> frontendBase() { return copyBytes(frontendBase); }
+    /** 返回纯前端模式下覆盖 frontend/base 的适配文件集合。 */
+    public Map<String, byte[]> frontendOnlyOverlay() { return copyBytes(frontendOnlyOverlay); }
     public Map<String, byte[]> backendBase() { return copyBytes(backendBase); }
     public Map<String, ExtensionRelease> extensions() { return extensions; }
 }

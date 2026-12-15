@@ -39,13 +39,30 @@ public final class V3ProjectMaterializer {
 
     public V3ProjectMaterializer(CodeTemplateRelease release) { this.release = release; }
 
-    /** 按固定路径组装当前双端源码、扩展注册表和路由契约。 */
-    public Map<String, byte[]> materialize(ExtensionResolver.ResolvedExtensions resolved) { return materialize(resolved, null); }
+    /** 按固定路径组装当前双端源码、扩展注册表和路由契约；frontendOnly 为 true 时仅物化纯前端覆盖产物。 */
+    public Map<String, byte[]> materialize(ExtensionResolver.ResolvedExtensions resolved) { return materialize(resolved, null, false); }
     public Map<String, byte[]> materialize(ExtensionResolver.ResolvedExtensions resolved, Map<String, Object> applicationConfig) {
+        return materialize(resolved, applicationConfig, false);
+    }
+    public Map<String, byte[]> materialize(ExtensionResolver.ResolvedExtensions resolved, Map<String, Object> applicationConfig, boolean frontendOnly) {
         Map<String, byte[]> files = new LinkedHashMap<String, byte[]>();
         // 契约沿用既有工作区路径，供调用方在 Build 收尾读取。
         add(files, ".devagentstudio/template-contracts/", release.contracts());
         add(files, "frontend/", release.frontendBase());
+        if (frontendOnly) {
+            if (!resolved.order().isEmpty()) {
+                throw new V3Exception("BAD_REQUEST", "frontendOnly mode does not support backend capabilities", 400);
+            }
+            Map<String, byte[]> frontendOverlay = release.frontendOnlyOverlay();
+            if (frontendOverlay.isEmpty()) {
+                throw sourceError("frontend/frontend-only overlay is required for frontendOnly mode");
+            }
+            overlay(files, "frontend/", frontendOverlay);
+            for (Map.Entry<String, byte[]> registry : registries(resolved).entrySet()) files.put(registry.getKey(), registry.getValue());
+            composeAgents(files, "frontend/AGENTS.md", release.frontendAgents(), resolved.order());
+            ApplicationConfigProjector.applyToProject(files, applicationConfig, true);
+            return files;
+        }
         add(files, "backend/", release.backendBase());
         for (String id : resolved.order()) {
             ExtensionRelease extension = release.extensions().get(id);
@@ -58,7 +75,7 @@ public final class V3ProjectMaterializer {
         projectApplicationYaml(files, resolved.order());
         composeAgents(files, "frontend/AGENTS.md", release.frontendAgents(), resolved.order());
         composeAgents(files, "backend/AGENTS.md", release.backendAgents(), resolved.order());
-        ApplicationConfigProjector.applyToProject(files, applicationConfig);
+        ApplicationConfigProjector.applyToProject(files, applicationConfig, false);
         return files;
     }
 
@@ -122,6 +139,13 @@ public final class V3ProjectMaterializer {
         for (Map.Entry<String, byte[]> entry : files.entrySet()) {
             String path = prefix + entry.getKey();
             if (target.put(path, entry.getValue().clone()) != null) throw sourceError("file collision during materialization: " + path);
+        }
+    }
+
+    /** 以纯前端适配目录按相对路径显式覆盖 base 对应文件。 */
+    private void overlay(Map<String, byte[]> target, String prefix, Map<String, byte[]> files) {
+        for (Map.Entry<String, byte[]> entry : files.entrySet()) {
+            target.put(prefix + entry.getKey(), entry.getValue().clone());
         }
     }
 

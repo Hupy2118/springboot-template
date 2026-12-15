@@ -92,6 +92,9 @@ def runtime_files(code):
     output = {'template-revision.txt': safe_file(code, 'template-revision.txt').read_bytes()}
     for part in ('contracts', 'frontend/base', 'backend/base'):
         output.update({part + '/' + key: value for key, value in tree(code / part).items()})
+    frontend_only = code / 'frontend/frontend-only'
+    if frontend_only.exists() or frontend_only.is_symlink():
+        output.update({'frontend/frontend-only/' + key: value for key, value in tree(frontend_only).items()})
     for side in ('frontend', 'backend'):
         root = code / side / 'extensions'
         require(root.is_dir() and not root.is_symlink(), 'missing extensions: ' + str(root))
@@ -156,7 +159,7 @@ def apply(source, adapter, manifest):
         target, kind = op['target'], op['type']
         relative(target)
         require(target not in touched and target != 'template-revision.txt', 'duplicate/reserved target: ' + target)
-        require(target.startswith(('backend/base/', 'backend/extensions/', 'frontend/base/', 'frontend/extensions/', 'contracts/')), 'target outside Runtime roots: ' + target)
+        require(target.startswith(('backend/base/', 'backend/extensions/', 'frontend/base/', 'frontend/frontend-only/', 'frontend/extensions/', 'contracts/')), 'target outside Runtime roots: ' + target)
         require(op.get('reason'), 'missing reason: ' + target)
         require(kind in ('add', 'replace', 'remove', 'patch'), 'unknown operation: ' + kind)
         touched.add(target)

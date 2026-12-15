@@ -110,9 +110,12 @@ class EngineServiceIT {
         assertFalse(backendYaml.matches("(?sm).*^auth:.*"));
         String frontendEnv = new String(zipBytes(generated, "frontend/.env"), StandardCharsets.UTF_8);
         assertTrue(frontendEnv.contains("PUBLIC_APP_NAME=\"人员管理\""));
+        assertTrue(frontendEnv.contains("BACKEND_URL=\"http://127.0.0.1:8080\""));
         assertTrue(frontendEnv.contains("PUBLIC_YHT_CLIENT_ID=\"000\""));
         assertTrue(frontendEnv.contains("PUBLIC_YHT_AUTHORIZE_URI=\"https://one-account-gateway.paasuat.cmbchina.cn/auth-server/auth\""));
         assertFalse(frontendEnv.contains("111"));
+        String rsbuildConfig = new String(zipBytes(generated, "frontend/rsbuild.config.ts"), StandardCharsets.UTF_8);
+        assertTrue(rsbuildConfig.contains("process.env.BACKEND_URL"));
 
         Map<String, Object> updateRequest = updateRequest(state, capabilities("login", true), "APPLY");
         updateRequest.put("protocolVersion", "4");
@@ -126,6 +129,102 @@ class EngineServiceIT {
         Map<String, Object> invalidGenerate = new LinkedHashMap<String, Object>();
         invalidGenerate.put("requestedConfig", invalidRequested);
         mvc.perform(post("/v1/generate").contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsBytes(invalidGenerate)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void generateProjectsCustomBackendUrlAndRejectsInvalidBackendUrl() throws Exception {
+        MockMvc mvc = mvc();
+        Map<String, Object> application = applicationConfig("纯前端应用");
+        application.remove("auth");
+        application.put("backendUrl", "https://api.example.test:8443");
+        Map<String, Object> requested = config(capabilities());
+        requested.put("applicationConfig", application);
+        Map<String, Object> body = new LinkedHashMap<String, Object>();
+        body.put("requestedConfig", requested);
+        byte[] generated = postZip(mvc, "/v1/generate", body, 200);
+        String env = new String(zipBytes(generated, "frontend/.env"), StandardCharsets.UTF_8);
+        assertTrue(env.contains("BACKEND_URL=\"https://api.example.test:8443\""));
+
+        for (String invalidUrl : Arrays.asList(
+                "ftp://api.example.test",
+                "http://user:pass@api.example.test",
+                "http://api.example.test#frag",
+                "http://api.example.test:0",
+                "http://api.example.test/path with space")) {
+            Map<String, Object> badApp = applicationConfig("纯前端应用");
+            badApp.remove("auth");
+            badApp.put("backendUrl", invalidUrl);
+            Map<String, Object> badReq = config(capabilities());
+            badReq.put("applicationConfig", badApp);
+            Map<String, Object> badBody = new LinkedHashMap<String, Object>();
+            badBody.put("requestedConfig", badReq);
+            mvc.perform(post("/v1/generate").contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsBytes(badBody)))
+                    .andExpect(status().isBadRequest());
+        }
+    }
+
+    @Test
+    void generateFrontendOnlyOmitsBackendAndOverlaysPureFrontendAdapters() throws Exception {
+        MockMvc mvc = mvc();
+        Map<String, Object> application = applicationConfig("纯前端应用");
+        application.remove("auth");
+        application.put("backendUrl", "https://api.example.test:8443");
+        Map<String, Object> requested = config(capabilities());
+        requested.put("applicationConfig", application);
+        requested.put("frontendOnly", Boolean.TRUE);
+        Map<String, Object> body = new LinkedHashMap<String, Object>();
+        body.put("requestedConfig", requested);
+
+        byte[] generated = postZip(mvc, "/v1/generate", body, 200);
+        assertFalse(hasZipPrefix(generated, "backend/"));
+        assertTrue(hasZipEntry(generated, "frontend/package.json"));
+        assertTrue(hasZipEntry(generated, ".devagentstudio/template-contracts/route-projector.json"));
+        assertTrue(hasZipEntry(generated, ".devagentstudio/template-state.json"));
+        String env = new String(zipBytes(generated, "frontend/.env"), StandardCharsets.UTF_8);
+        assertTrue(env.contains("PUBLIC_APP_NAME=\"纯前端应用\""));
+        assertTrue(env.contains("BACKEND_URL=\"https://api.example.test:8443\""));
+        String serviceTs = new String(zipBytes(generated, "frontend/src/apis/service.ts"), StandardCharsets.UTF_8);
+        assertTrue(serviceTs.contains("response.data"));
+        assertTrue(serviceTs.contains("/__api_proxy__"));
+        assertFalse(serviceTs.contains("returnCode"));
+        assertFalse(serviceTs.contains("SUC0000"));
+        assertFalse(serviceTs.contains("ServiceResponseError"));
+        String frontendOnlyRsbuild = new String(zipBytes(generated, "frontend/rsbuild.config.ts"), StandardCharsets.UTF_8);
+        assertTrue(frontendOnlyRsbuild.contains("/__api_proxy__"));
+        assertTrue(frontendOnlyRsbuild.contains("pathRewrite"));
+        assertTrue(frontendOnlyRsbuild.contains("process.env.BACKEND_URL"));
+        String agentsMd = new String(zipBytes(generated, "frontend/AGENTS.md"), StandardCharsets.UTF_8);
+        assertTrue(agentsMd.contains("纯前端模式"));
+        assertTrue(agentsMd.contains("/__api_proxy__"));
+        assertTrue(agentsMd.contains("frontend/\n"));
+        assertFalse(agentsMd.contains("DEVAGENTSTUDIO:FRONTEND_PROJECT_TREE"));
+        String homeTsx = new String(zipBytes(generated, "frontend/src/pages/Home/index.tsx"), StandardCharsets.UTF_8);
+        assertTrue(homeTsx.contains("纯前端应用模板"));
+
+        // 默认前后端模式继续保留 backend/、带 SUC0000 拆包的 base service.ts 与 /api 代理。
+        byte[] fullstack = generate(mvc, capabilities());
+        assertTrue(hasZipPrefix(fullstack, "backend/"));
+        String fullstackServiceTs = new String(zipBytes(fullstack, "frontend/src/apis/service.ts"), StandardCharsets.UTF_8);
+        assertTrue(fullstackServiceTs.contains("SUC0000"));
+        assertFalse(fullstackServiceTs.contains("/__api_proxy__"));
+        String fullstackRsbuild = new String(zipBytes(fullstack, "frontend/rsbuild.config.ts"), StandardCharsets.UTF_8);
+        assertTrue(fullstackRsbuild.contains("'/api'"));
+        assertFalse(fullstackRsbuild.contains("/__api_proxy__"));
+
+        // 纯前端模式拒绝携带后端能力或非布尔值标志。
+        Map<String, Object> badCapabilityReq = config(capabilities("login", true));
+        badCapabilityReq.put("frontendOnly", Boolean.TRUE);
+        Map<String, Object> badCapBody = new LinkedHashMap<String, Object>();
+        badCapBody.put("requestedConfig", badCapabilityReq);
+        mvc.perform(post("/v1/generate").contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsBytes(badCapBody)))
+                .andExpect(status().isBadRequest());
+
+        Map<String, Object> badTypeReq = config(capabilities());
+        badTypeReq.put("frontendOnly", "true");
+        Map<String, Object> badTypeBody = new LinkedHashMap<String, Object>();
+        badTypeBody.put("requestedConfig", badTypeReq);
+        mvc.perform(post("/v1/generate").contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsBytes(badTypeBody)))
                 .andExpect(status().isBadRequest());
     }
 

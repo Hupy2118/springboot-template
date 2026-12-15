@@ -55,10 +55,18 @@ public final class CodeTemplateReleaseLoader {
             // 恢复旧模板已交付的根目录路由契约，不改变 Projector 业务行为。
             Map<String, byte[]> contracts = readTree(codeRoot.resolve("contracts"), "contracts");
             Map<String, byte[]> frontendBase = readTree(codeRoot.resolve("frontend/base"), "frontend/base");
+            Path frontendOnlyDirectory = codeRoot.resolve("frontend/frontend-only");
+            Map<String, byte[]> frontendOnlyOverlay = Files.exists(frontendOnlyDirectory, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                    ? readTree(frontendOnlyDirectory, "frontend/frontend-only")
+                    : Collections.<String, byte[]>emptyMap();
             Map<String, byte[]> backendBase = readTree(codeRoot.resolve("backend/base"), "backend/base");
             com.cmbchina.template.core.v3.AgentsDocument.compose(frontendBase.get("AGENTS.md"), Collections.<String, byte[]>emptyMap());
+            if (frontendOnlyOverlay.containsKey("AGENTS.md")) {
+                com.cmbchina.template.core.v3.AgentsDocument.compose(frontendOnlyOverlay.get("AGENTS.md"), Collections.<String, byte[]>emptyMap());
+            }
             com.cmbchina.template.core.v3.AgentsDocument.compose(backendBase.get("AGENTS.md"), Collections.<String, byte[]>emptyMap());
             for (String path : frontendBase.keySet()) if (REGISTRIES.contains(path)) sourceError("Base may not own generated registry " + path);
+            for (String path : frontendOnlyOverlay.keySet()) if (REGISTRIES.contains(path)) sourceError("frontend-only overlay may not own generated registry " + path);
 
             Map<String, PartialExtension> partials = new TreeMap<String, PartialExtension>();
             Map<String, byte[]> frontendAgents = new LinkedHashMap<String, byte[]>();
@@ -70,7 +78,7 @@ public final class CodeTemplateReleaseLoader {
             validateGraph(extensions);
             validateGlobalContracts(extensions);
             validateBaseAndExtensionCollisions(frontendBase, backendBase, extensions);
-            return new CodeTemplateRelease(revision, contracts, frontendBase, backendBase, extensions, frontendAgents, backendAgents);
+            return new CodeTemplateRelease(revision, contracts, frontendBase, backendBase, extensions, frontendAgents, backendAgents, frontendOnlyOverlay);
         } catch (V3Exception e) {
             throw e;
         } catch (Exception e) {
