@@ -16,11 +16,6 @@ public class RuNiuTicketCreateReq {
      */
     @NotEmpty(message = "流程系统目录和服务关联的key不能为空")
     private String relatedKey;
-    /**
-     * 业务key，用以查询此业务下是否有正在进行的工单，并将其与relatedKey绑定起来
-     */
-    @NotEmpty(message = "业务key，用以查询此业务下是否有正在进行的工单不能为空")
-    private String businessKey;
 
 }
 
