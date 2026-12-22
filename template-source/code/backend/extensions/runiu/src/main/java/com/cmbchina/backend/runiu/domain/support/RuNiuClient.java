@@ -22,7 +22,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestTemplate;
-
+import com.cmb.oa.one.account.oauth.client.login.context.TokenContextHolder;
+import com.cmb.oa.one.account.oauth.client.login.model.LocalToken;
 import javax.annotation.Resource;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -57,7 +58,7 @@ public class RuNiuClient {
     public RuNiuTicketDTO createSubmitTicket(List<ReleaseConfirmItem> fields, String relatedKey) {
         MultiValueMap<String, Object> params = new LinkedMultiValueMap<>(16);
         // 这里暂时写死为80306488 后续需要依赖统一的interceptor来达到目的
-        params.add("username", "80306488");
+        params.add("username", TokenContextHolder.get().getYstId());
         params.add("fields", fields);
         params.add("related_key", relatedKey);
         HttpHeaders headers = new HttpHeaders();
