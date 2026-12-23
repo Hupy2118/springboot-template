@@ -3,7 +3,7 @@
   "excludedExtensions": [
     {
       "id": "runiu",
-      "expectedSourceSha256": "db656285adadfe58df781740db3ccf2e2bbc5efe238f81848102955d43f6b3b1",
+      "expectedSourceSha256": "050b819348aa628364d95e875d63e4141bd0040b2afa6945e473cf672d026150",
       "reason": "Runiu requires private Bee and enterprise OAuth dependencies"
     }
   ],
