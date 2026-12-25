@@ -1,6 +1,5 @@
 package com.cmbchina.backend.runiu.application.dto;
 
-import com.cmbchina.backend.runiu.adapter.web.RuNiuController;
 import com.cmbchina.backend.runiu.domain.errorcode.BasicErrorCode;
 import lombok.Getter;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -12,6 +11,8 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  */
 @Getter
 public class RuNiuResponse {
+
+    private static final String START_SUCCESS_MSG = "发起孺牛成功";
 
     /**
      * 返回码
@@ -41,7 +42,7 @@ public class RuNiuResponse {
      * @return 统一响应结构
      */
     public static RuNiuResponse success() {
-        return new RuNiuResponse(BasicErrorCode.SUCCEED.getErrorCodeStr(), RuNiuController.START_SUCCESS_MSG, null);
+        return new RuNiuResponse(BasicErrorCode.SUCCEED.getErrorCodeStr(), START_SUCCESS_MSG, null);
     }
 
     /**

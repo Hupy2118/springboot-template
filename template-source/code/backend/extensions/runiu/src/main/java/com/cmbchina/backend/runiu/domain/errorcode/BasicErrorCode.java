@@ -35,7 +35,8 @@ public enum BasicErrorCode implements IBizErrorCode {
     NOTICE_ALREADY_EXIST("XCD1B63", "公告{0}已存在"),
     NOTICE_CONFIG_NOT_EXIST("XCD1B62", "{0}类型公告配置不存在"),
     HTTP_CLIENT_INIT_ERROR("XCDOSO1", "HTTP客户端初始化失败"),
-    DLP_TOKEN_ENCRYPT_ERROR("XCDOSO2", "DLP扫描令牌加密失败");
+    DLP_TOKEN_ENCRYPT_ERROR("XCDOSO2", "DLP扫描令牌加密失败"),
+    FAILRUNIU("FAILRUNIU", "发起孺牛失败");
     private String errorCode;
     private String errorMsg;
     BasicErrorCode(String errorCode, String errorMsg) {
