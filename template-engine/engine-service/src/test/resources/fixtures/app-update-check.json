@@ -60,5 +60,26 @@
     "latestAppVersion": "1.2.0+002",
     "request": {"currentVersion": "1.2.0+001"},
     "response": {"updateAvailable": false, "latestAppVersion": "1.2.0+002", "appDownloadUrl": null}
+  },
+  {
+    "name": "explicit windows platform resolves appDownloadUrl",
+    "latestAppVersion": "1.2.0",
+    "uosCdnRoot": "https://cdn-uos.example.com/uos-releases/",
+    "request": {"currentVersion": "1.0.0", "platform": "windows"},
+    "response": {"updateAvailable": true, "latestAppVersion": "1.2.0", "appDownloadUrl": "https://cdn.example.com/releases/1.2.0/"}
+  },
+  {
+    "name": "linux platform resolves appDownloadUrlUOS with preserved query",
+    "latestAppVersion": "1.2.0",
+    "uosCdnRoot": "https://cdn-uos.example.com/uos-releases?token=uos%2B1",
+    "request": {"currentVersion": "1.0.0", "platform": "linux"},
+    "response": {"updateAvailable": true, "latestAppVersion": "1.2.0", "appDownloadUrl": "https://cdn-uos.example.com/uos-releases/1.2.0/?token=uos%2B1"}
+  },
+  {
+    "name": "linux platform same version returns null download URL",
+    "latestAppVersion": "1.2.0",
+    "uosCdnRoot": "https://cdn-uos.example.com/uos-releases/",
+    "request": {"currentVersion": "1.2.0", "platform": "linux"},
+    "response": {"updateAvailable": false, "latestAppVersion": "1.2.0", "appDownloadUrl": null}
   }
 ]

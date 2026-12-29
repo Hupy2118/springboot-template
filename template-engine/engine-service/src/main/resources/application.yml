@@ -9,6 +9,7 @@ devagentstudio:
   app-update:
     latest-app-version: "${TEMPLATE_ENGINE_APP_UPDATE_VERSION:}"
     app-download-url: "${TEMPLATE_ENGINE_APP_UPDATE_URL:}"
+    app-download-url-uos: "${TEMPLATE_ENGINE_APP_UPDATE_URL_UOS:}"
 
 spring:
   datasource:

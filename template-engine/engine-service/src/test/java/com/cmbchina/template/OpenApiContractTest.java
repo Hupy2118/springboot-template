@@ -67,8 +67,12 @@ class OpenApiContractTest {
         assertTrue(endpoint.path("responses").has("400"));
         assertTrue(endpoint.path("responses").has("503"));
         JsonNode request = api.at("/components/schemas/AppUpdateRequest");
-        assertEquals(1, request.path("properties").size());
+        assertEquals(2, request.path("properties").size());
+        assertEquals(1, request.path("required").size());
         assertEquals("currentVersion", request.path("required").get(0).asText());
+        assertEquals("windows", request.at("/properties/platform/default").asText());
+        assertTrue(contains(request.at("/properties/platform/enum"), "windows"));
+        assertTrue(contains(request.at("/properties/platform/enum"), "linux"));
         assertFalse(request.path("additionalProperties").asBoolean(true));
         JsonNode response = api.at("/components/schemas/AppUpdateResponse");
         assertEquals(3, response.path("required").size());

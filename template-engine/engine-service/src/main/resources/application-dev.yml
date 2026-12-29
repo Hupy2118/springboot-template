@@ -2,6 +2,7 @@ TEMPLATE_ENGINE_SOURCE_ROOT: 'E:\java-projects\springboot-template\.standalone-b
 
 TEMPLATE_ENGINE_APP_UPDATE_VERSION: ""
 TEMPLATE_ENGINE_APP_UPDATE_URL: ""
+TEMPLATE_ENGINE_APP_UPDATE_URL_UOS: ""
 
 spring:
   datasource:

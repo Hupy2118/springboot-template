@@ -31,8 +31,10 @@ class AppUpdateHttpTest {
         try (InputStream input = getClass().getResourceAsStream("/fixtures/app-update-check.json")) {
             assertNotNull(input);
             for (JsonNode fixture : JSON.readTree(input)) {
+                String uosCdnRoot = fixture.has("uosCdnRoot") ? fixture.path("uosCdnRoot").asText() : null;
                 MockMvc mvc = mvc(fixture.path("latestAppVersion").asText(),
-                        fixture.path("cdnRoot").asText("https://cdn.example.com/releases/"));
+                        fixture.path("cdnRoot").asText("https://cdn.example.com/releases/"),
+                        uosCdnRoot);
                 MvcResult result = mvc.perform(post(ENDPOINT).contentType(MediaType.APPLICATION_JSON)
                                 .content(JSON.writeValueAsBytes(fixture.get("request"))))
                         .andExpect(status().isOk()).andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
@@ -45,11 +47,15 @@ class AppUpdateHttpTest {
 
     @Test
     void rejectsMissingExtraAndWronglyTypedFieldsWithoutScalarCoercion() throws Exception {
-        MockMvc mvc = mvc("1.2.0", "https://cdn.example.com");
+        MockMvc mvc = mvc("1.2.0", "https://cdn.example.com", "https://cdn-uos.example.com");
         for (String request : Arrays.asList("", "null", "{}", "[]", "\"1.0.0\"", "{",
                 "{\"currentVersion\":null}", "{\"currentVersion\":123}", "{\"currentVersion\":true}",
                 "{\"currentVersion\":[]}", "{\"currentVersion\":{}}",
+                "{\"currentVersion\":\"1.0.0\",\"platform\":null}",
+                "{\"currentVersion\":\"1.0.0\",\"platform\":123}",
                 "{\"currentVersion\":\"1.0.0\",\"platform\":\"win32\"}",
+                "{\"currentVersion\":\"1.0.0\",\"platform\":\"macos\"}",
+                "{\"currentVersion\":\"1.0.0\",\"platform\":\"windows\",\"extra\":\"x\"}",
                 "{\"version\":\"1.0.0\"}")) {
             assertError(mvc, request, 400, "BAD_REQUEST");
         }
@@ -57,7 +63,7 @@ class AppUpdateHttpTest {
 
     @Test
     void rejectsInvalidSemverAtTheHttpBoundary() throws Exception {
-        MockMvc mvc = mvc("1.2.0", "https://cdn.example.com");
+        MockMvc mvc = mvc("1.2.0", "https://cdn.example.com", "https://cdn-uos.example.com");
         for (String version : Arrays.asList("", "1.0", "v1.0.0", "01.0.0", "1.0.0-beta.01", "1.0.0 ")) {
             String request = JSON.createObjectNode().put("currentVersion", version).toString();
             assertError(mvc, request, 400, "BAD_REQUEST");
@@ -65,16 +71,27 @@ class AppUpdateHttpTest {
     }
 
     @Test
-    void returnsUnavailableWhenNoReleaseIsConfigured() throws Exception {
-        MockMvc mvc = mvc(null, null);
-        assertError(mvc, "{\"currentVersion\":\"1.0.0\"}", 503, "APP_UPDATE_UNAVAILABLE");
-        assertError(mvc, "{\"currentVersion\":\"invalid\"}", 400, "BAD_REQUEST");
+    void returnsUnavailableWhenNoReleaseOrUosUrlIsConfigured() throws Exception {
+        MockMvc unconfigured = mvc(null, null, null);
+        assertError(unconfigured, "{\"currentVersion\":\"1.0.0\"}", 503, "APP_UPDATE_UNAVAILABLE");
+        assertError(unconfigured, "{\"currentVersion\":\"1.0.0\",\"platform\":\"linux\"}", 503, "APP_UPDATE_UNAVAILABLE");
+        assertError(unconfigured, "{\"currentVersion\":\"invalid\"}", 400, "BAD_REQUEST");
+
+        MockMvc windowsOnly = mvc("1.2.0", "https://cdn.example.com/releases/", null);
+        windowsOnly.perform(post(ENDPOINT).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentVersion\":\"1.0.0\"}"))
+                .andExpect(status().isOk());
+        windowsOnly.perform(post(ENDPOINT).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentVersion\":\"1.0.0\",\"platform\":\"windows\"}"))
+                .andExpect(status().isOk());
+        assertError(windowsOnly, "{\"currentVersion\":\"1.0.0\",\"platform\":\"linux\"}", 503, "APP_UPDATE_UNAVAILABLE");
     }
 
-    private static MockMvc mvc(String latestVersion, String downloadUrl) {
+    private static MockMvc mvc(String latestVersion, String downloadUrl, String downloadUrlUos) {
         AppUpdateProperties properties = new AppUpdateProperties();
         properties.setLatestAppVersion(latestVersion);
         properties.setAppDownloadUrl(downloadUrl);
+        properties.setAppDownloadUrlUOS(downloadUrlUos);
         properties.afterPropertiesSet();
         return MockMvcBuilders.standaloneSetup(new AppUpdateController(new AppUpdateService(properties)))
                 .setControllerAdvice(new ApiExceptionHandler()).build();

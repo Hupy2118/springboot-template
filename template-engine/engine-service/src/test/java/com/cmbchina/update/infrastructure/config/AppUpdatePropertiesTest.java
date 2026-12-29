@@ -16,12 +16,36 @@ class AppUpdatePropertiesTest {
     @Test
     void bindsTheDocumentedCamelCaseSettingsWithoutChangingTheUrl() {
         runner.withPropertyValues("devagentstudio.app-update.latestAppVersion=1.2.0+001",
-                "devagentstudio.app-update.appDownloadUrl=https://cdn.example.com/releases/").run(context -> {
+                "devagentstudio.app-update.appDownloadUrl=https://cdn.example.com/releases/",
+                "devagentstudio.app-update.appDownloadUrlUOS=https://cdn-uos.example.com/releases/").run(context -> {
                     assertThat(context).hasNotFailed();
                     AppUpdateProperties properties = context.getBean(AppUpdateProperties.class);
                     assertThat(properties.isConfigured()).isTrue();
+                    assertThat(properties.isUosConfigured()).isTrue();
                     assertThat(properties.getLatestAppVersion()).isEqualTo("1.2.0+001");
                     assertThat(properties.getAppDownloadUrl()).isEqualTo("https://cdn.example.com/releases/");
+                    assertThat(properties.getAppDownloadUrlUOS()).isEqualTo("https://cdn-uos.example.com/releases/");
+                });
+    }
+
+    @Test
+    void allowsOptionalUosUrlToBeAbsentOrKebabCaseBound() {
+        runner.withPropertyValues("devagentstudio.app-update.latestAppVersion=1.2.0",
+                "devagentstudio.app-update.appDownloadUrl=https://cdn.example.com/releases/",
+                "devagentstudio.app-update.app-download-url-uos=").run(context -> {
+                    assertThat(context).hasNotFailed();
+                    AppUpdateProperties properties = context.getBean(AppUpdateProperties.class);
+                    assertThat(properties.isConfigured()).isTrue();
+                    assertThat(properties.isUosConfigured()).isFalse();
+                    assertThat(properties.getAppDownloadUrlUOS()).isNull();
+                });
+        runner.withPropertyValues("devagentstudio.app-update.latest-app-version=1.2.0",
+                "devagentstudio.app-update.app-download-url=https://cdn.example.com/releases/",
+                "devagentstudio.app-update.app-download-url-uos=http://127.0.0.1:18082/uos/").run(context -> {
+                    assertThat(context).hasNotFailed();
+                    AppUpdateProperties properties = context.getBean(AppUpdateProperties.class);
+                    assertThat(properties.isUosConfigured()).isTrue();
+                    assertThat(properties.getAppDownloadUrlUOS()).isEqualTo("http://127.0.0.1:18082/uos/");
                 });
     }
 
@@ -29,7 +53,9 @@ class AppUpdatePropertiesTest {
     void allowsBothPropertiesToBeAbsent() {
         runner.run(context -> {
             assertThat(context).hasNotFailed();
-            assertThat(context.getBean(AppUpdateProperties.class).isConfigured()).isFalse();
+            AppUpdateProperties properties = context.getBean(AppUpdateProperties.class);
+            assertThat(properties.isConfigured()).isFalse();
+            assertThat(properties.isUosConfigured()).isFalse();
         });
     }
 
@@ -46,7 +72,8 @@ class AppUpdatePropertiesTest {
 
     @Test
     void rejectsPartialConfigurationAtStartup() {
-        for (String setting : new String[] {"latestAppVersion=1.2.0", "appDownloadUrl=https://cdn.example.com"}) {
+        for (String setting : new String[] {"latestAppVersion=1.2.0", "appDownloadUrl=https://cdn.example.com",
+                "appDownloadUrlUOS=https://cdn-uos.example.com"}) {
             runner.withPropertyValues("devagentstudio.app-update." + setting).run(context ->
                     assertThat(context).hasFailed().getFailure().hasRootCauseMessage(
                             "devagentstudio.app-update requires both latestAppVersion and appDownloadUrl"));
@@ -71,6 +98,13 @@ class AppUpdatePropertiesTest {
                 "ftp://cdn.example.com", "https://cdn.example.com/bad path"}) {
             runner.withPropertyValues("devagentstudio.app-update.latestAppVersion=1.2.0",
                     "devagentstudio.app-update.appDownloadUrl=" + url).run(context ->
+                    assertThat(context).hasFailed().getFailure().hasRootCauseInstanceOf(java.net.URISyntaxException.class));
+        }
+        for (String url : new String[] {"/downloads", "https:///downloads", "https://", "http:///downloads",
+                "ftp://cdn-uos.example.com", "https://cdn-uos.example.com/bad path"}) {
+            runner.withPropertyValues("devagentstudio.app-update.latestAppVersion=1.2.0",
+                    "devagentstudio.app-update.appDownloadUrl=https://cdn.example.com",
+                    "devagentstudio.app-update.appDownloadUrlUOS=" + url).run(context ->
                     assertThat(context).hasFailed().getFailure().hasRootCauseInstanceOf(java.net.URISyntaxException.class));
         }
     }

@@ -23,6 +23,6 @@ public class AppUpdateController {
      */
     @PostMapping(value = "/v1/app-updates/check", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     public AppUpdateResponse check(@RequestBody AppUpdateRequest request) {
-        return service.check(request.getCurrentVersion());
+        return service.check(request.getCurrentVersion(), request.getPlatform());
     }
 }

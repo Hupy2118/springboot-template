@@ -378,14 +378,21 @@ export TEMPLATE_ENGINE_STANDALONE_ENABLED=true
 ```yaml
 TEMPLATE_ENGINE_APP_UPDATE_VERSION: ""
 TEMPLATE_ENGINE_APP_UPDATE_URL: ""
+TEMPLATE_ENGINE_APP_UPDATE_URL_UOS: ""
 ```
 
-`TEMPLATE_ENGINE_APP_UPDATE_VERSION` 填写目标版本，`TEMPLATE_ENGINE_APP_UPDATE_URL` 填写 CDN 根地址。本地联调时，在该地址下提供 `1.0.1/` 及其清单和安装包。两项配置同时省略时，模板服务可正常启动，版本检测返回 `503 APP_UPDATE_UNAVAILABLE`。只提供一项、版本不符合 SemVer 2.0.0，或下载地址不是包含 host 的绝对 HTTP/HTTPS URL 时，服务启动失败。配置修改后需重启服务。
+`TEMPLATE_ENGINE_APP_UPDATE_VERSION` 填写目标版本，`TEMPLATE_ENGINE_APP_UPDATE_URL` 填写 Windows/macOS CDN 根地址，`TEMPLATE_ENGINE_APP_UPDATE_URL_UOS`（对应配置项 `devagentstudio.app-update.appDownloadUrlUOS`）可选填写 Linux/UOS CDN 根地址。本地联调时，在对应地址下提供 `1.0.1/` 及其清单和安装包。三项配置同时省略时，模板服务可正常启动，版本检测返回 `503 APP_UPDATE_UNAVAILABLE`。未同时提供 `latestAppVersion` 与 `appDownloadUrl`、版本不符合 SemVer 2.0.0，或下载地址不是包含 host 的绝对 HTTP/HTTPS URL 时，服务启动失败。仅配置 `latestAppVersion` 与 `appDownloadUrl` 时服务正常启动，此时 `platform="linux"` 请求返回 `503 APP_UPDATE_UNAVAILABLE`。配置修改后需重启服务。
 
-请求 `POST /v1/app-updates/check`，Content-Type 为 `application/json`，请求对象只允许一个必填字符串字段：
+请求 `POST /v1/app-updates/check`，Content-Type 为 `application/json`，请求对象包含必填字符串 `currentVersion` 和可选字符串 `platform`（允许 `windows` 或 `linux`，省略时默认 `windows`）：
 
 ```json
 {"currentVersion": "1.0.0"}
+```
+
+Linux/UOS 客户端传参示例：
+
+```json
+{"currentVersion": "1.0.0", "platform": "linux"}
 ```
 
 正常检查始终返回 `200 application/json`，三个字段均存在：
@@ -396,11 +403,11 @@ TEMPLATE_ENGINE_APP_UPDATE_URL: ""
 
 当前版本与目标版本的 SemVer 优先级不同时，`updateAvailable` 为 `true`。同一规则适用于升级、回退和切换到 `1.0.0-dev.1` 等预发布版本。比较遵循 [SemVer 2.0.0](https://semver.org/)。构建元数据不影响优先级，因此 `1.2.0+002` 与 `1.2.0+001` 视为相同版本。
 
-版本优先级相同时，返回配置中的 `latestAppVersion`、`updateAvailable=false` 和 `appDownloadUrl=null`。非法请求（包括额外字段、类型错误、非法版本）返回统一 `400 BAD_REQUEST` 错误结构。
+版本优先级相同时，返回配置中的 `latestAppVersion`、`updateAvailable=false` 和 `appDownloadUrl=null`。非法请求（包括额外字段、类型错误、非法版本或非法 `platform`）返回统一 `400 BAD_REQUEST` 错误结构。
 
-有更新时，服务将目标版本追加到 CDN 根地址的路径，保留已有查询参数。客户端使用 electron-updater 读取目标目录下的 Windows `latest.yml` 或 Mac `latest-mac.yml`，核对清单版本后下载、校验并安装。回退到较低版本需要客户端启用 `allowDowngrade`。请求响应 Fixture 位于 `engine-service/src/test/resources/fixtures/app-update-check.json`。
+有更新时，服务将目标版本追加到对应平台 CDN 根地址的路径，保留已有查询参数。Windows/macOS 客户端使用 electron-updater 读取目标目录下的 `latest.yml` 或 `latest-mac.yml`，核对清单版本后下载、校验并安装；Linux/UOS 客户端读取目标目录下的 `latest-linux.yml`，核对清单版本并拼出 `.deb` 安装包 CDN 地址在界面展示供用户点击手动下载。回退到较低版本需要客户端启用 `allowDowngrade`。请求响应 Fixture 位于 `engine-service/src/test/resources/fixtures/app-update-check.json`。
 
-共享部署时，XCodeAgent 使用统一远端服务地址。本地配置保持回环监听，远端接入入口及认证应独立配置。部署时将 `appDownloadUrl` 指向 CDN 根地址。之后先上传并验证目标版本目录中的清单及各平台安装包，再修改 `latestAppVersion` 并重启服务。回退时将 `latestAppVersion` 指回已归档的版本。
+共享部署时，XCodeAgent 使用统一远端服务地址。本地配置保持回环监听，远端接入入口及认证应独立配置。部署时将 `appDownloadUrl` 与 `appDownloadUrlUOS` 分别指向对应平台的 CDN 根地址。之后先上传并验证目标版本目录中的清单及各平台安装包，再修改 `latestAppVersion` 并重启服务。回退时将 `latestAppVersion` 指回已归档的版本。
 
 ### 5.5 Engine Service 白名单
 

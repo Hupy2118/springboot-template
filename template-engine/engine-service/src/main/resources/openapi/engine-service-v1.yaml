@@ -409,6 +409,11 @@ components:
       additionalProperties: false
       properties:
         currentVersion: { $ref: '#/components/schemas/SemanticVersion' }
+        platform:
+          type: string
+          enum: [windows, linux]
+          default: windows
+          description: Target desktop platform. Omitting this field defaults to windows for backward compatibility.
     AppUpdateResponse:
       type: object
       required: [updateAvailable, latestAppVersion, appDownloadUrl]
@@ -422,7 +427,7 @@ components:
           type: string
           format: uri
           nullable: true
-          description: HTTP(S) CDN URL with the target version appended to the configured base path when updateAvailable is true. Existing query parameters are preserved. The desktop updater reads latest.yml or latest-mac.yml from this directory. The value is null when both versions have equal SemVer precedence.
+          description: HTTP(S) CDN URL with the target version appended to the configured platform base path when updateAvailable is true. Existing query parameters are preserved. The desktop updater reads latest.yml, latest-mac.yml, or latest-linux.yml from this directory. The value is null when both versions have equal SemVer precedence.
     GenerateRequest:
       type: object
       required: [requestedConfig]
