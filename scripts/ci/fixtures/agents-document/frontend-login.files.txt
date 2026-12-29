@@ -3,7 +3,7 @@ src/pages/Login/index.tsx
 src/hooks/example.test.ts
 src/assets/ignored.ts
 src/extensions/providers.ts
-src/pages/README.md
+src/pages/.gitkeep
 src/apis/service.ts
 src/App.tsx
 src/index.tsx

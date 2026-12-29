@@ -24,7 +24,7 @@
 
 ### 页面注册、路由与菜单
 
-业务路由根由 `PAGE_ROUTE = 'page'` 定义，访问 `/page` 时自动进入首个可见且有权限的内部页面。模板不预置首页，缺少可用入口时展示空状态。保留 `src/pages/README.md`，确保空工程也能扫描页面目录。页面与菜单共享以下数据流：
+业务路由根由 `PAGE_ROUTE = 'page'` 定义，访问 `/page` 时自动进入首个可见且有权限的内部页面。模板不预置首页，缺少可用入口时展示空状态。保留 `src/pages/.gitkeep`，确保空工程也能扫描页面目录。页面与菜单共享以下数据流：
 
 ```text
 src/constants/routes.tsx (PAGE_ROUTES)

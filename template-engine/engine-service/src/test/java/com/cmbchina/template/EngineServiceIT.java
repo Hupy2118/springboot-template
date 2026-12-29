@@ -205,7 +205,8 @@ class EngineServiceIT {
         assertTrue(hasZipPrefix(fullstack, "backend/"));
         // 两种空工程都需保留页面扫描目录，且不占用业务首页。
         for (byte[] project : new byte[][] {generated, fullstack}) {
-            assertTrue(hasZipEntry(project, "frontend/src/pages/README.md"));
+            assertEquals(0, zipBytes(project, "frontend/src/pages/.gitkeep").length);
+            assertFalse(hasZipEntry(project, "frontend/src/pages/README.md"));
             assertFalse(hasZipPrefix(project, "frontend/src/pages/Home/"));
             String routes = new String(zipBytes(project, "frontend/src/constants/routes.tsx"), StandardCharsets.UTF_8);
             assertFalse(routes.contains("path: 'home'"));
