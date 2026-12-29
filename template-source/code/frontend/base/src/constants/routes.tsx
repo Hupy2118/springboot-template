@@ -10,10 +10,6 @@ export const PAGE_ROUTE = 'page';
  * 未声明 resourceKey 的页面不参与前端业务权限控制，也不得自动补充资源点。
  */
 export const PAGE_ROUTES: PageRouteDefinition[] = [
-  {
-    path: 'home',
-    label: '首页',
-  },
   // DEVAGENTSTUDIO_BUSINESS_ROUTES_START
   // DEVAGENTSTUDIO_BUSINESS_ROUTES_END
 ];

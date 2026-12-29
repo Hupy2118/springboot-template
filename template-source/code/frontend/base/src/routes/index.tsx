@@ -6,12 +6,15 @@ import { usePageMenus } from '@/hooks/usePageMenus';
 import { createAccessibleRoutes } from './routeBuilder';
 import { APP_PAGE_ROUTE_TREE } from './pageRegistry';
 import { ROOT_ROUTES } from './rootRoutes';
+import { AppStateView } from '@/components/AppStateView';
+import { getEmptyEntry } from '@/utils/route';
 
+/** 权限就绪后进入首个可访问的内部页面，空工程无需注册占位路由。 */
 function PageEntryRedirect() {
-  const { state, firstAccessiblePath } = usePageMenus();
-  if (firstAccessiblePath) return <Navigate to={firstAccessiblePath} replace />;
+  const { state, firstAccessiblePath, menuRoutes } = usePageMenus();
   if (state !== 'ready') return <AccessStateView state={state} />;
-  return <div className='authorization-state'>暂无可访问页面</div>;
+  if (firstAccessiblePath) return <Navigate to={firstAccessiblePath} replace />;
+  return <AppStateView {...getEmptyEntry(APP_PAGE_ROUTE_TREE, menuRoutes)} />;
 }
 
 const routeList: RouteObject[] = [{

@@ -12,8 +12,5 @@ frontend/
     │   └── service.ts
     ├── extensions/
     │   └── providers.ts
-    ├── index.tsx
-    └── pages/
-        └── Home/
-            └── index.tsx
+    └── index.tsx
 ```

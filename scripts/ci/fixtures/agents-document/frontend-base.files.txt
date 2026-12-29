@@ -1,7 +1,7 @@
 src/hooks/example.test.ts
 src/assets/ignored.ts
 src/extensions/providers.ts
-src/pages/Home/index.tsx
+src/pages/README.md
 src/apis/service.ts
 src/App.tsx
 src/index.tsx

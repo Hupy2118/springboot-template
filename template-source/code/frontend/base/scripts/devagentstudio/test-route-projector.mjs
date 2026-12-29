@@ -10,7 +10,6 @@ const script = resolve(dirname(fileURLToPath(import.meta.url)), 'route-projector
 const routesTemplate = `import type { PageRouteDefinition } from '@/typings/routes';
 
 export const PAGE_ROUTES: PageRouteDefinition[] = [
-  { path: 'home', label: '首页' },
   // DEVAGENTSTUDIO_BUSINESS_ROUTES_START
   // DEVAGENTSTUDIO_BUSINESS_ROUTES_END
 ];
@@ -113,6 +112,8 @@ test('全量 reconcile 删除旧页面，保留 ProductPlan 页面顺序并保�
     assert.equal(routes(root), once);
     output(apply(root, [{ pageId: 'portal_home', name: '门户首页' }]));
     assert.doesNotMatch(routes(root), /asset_list/);
+    output(apply(root, []));
+    assert.equal(routes(root), routesTemplate);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 

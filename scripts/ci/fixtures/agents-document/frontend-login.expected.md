@@ -14,8 +14,6 @@ frontend/
     │   └── providers.ts
     ├── index.tsx
     ├── pages/
-    │   ├── Home/
-    │   │   └── index.tsx
     │   └── Login/
     │       └── index.tsx
     └── providers/

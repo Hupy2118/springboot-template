@@ -3,7 +3,7 @@ import { Flex, Result, Spin, Typography, theme } from 'antd';
 import './index.css';
 
 type AppStateViewProps = {
-  status: 'loading' | 'error' | 'warning' | 'forbidden';
+  status: 'info' | 'loading' | 'error' | 'warning' | 'forbidden';
   title: string;
   description?: string;
   action?: ReactNode;

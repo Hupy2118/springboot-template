@@ -199,12 +199,17 @@ class EngineServiceIT {
         assertTrue(agentsMd.contains("/__api_proxy__"));
         assertTrue(agentsMd.contains("frontend/\n"));
         assertFalse(agentsMd.contains("DEVAGENTSTUDIO:FRONTEND_PROJECT_TREE"));
-        String homeTsx = new String(zipBytes(generated, "frontend/src/pages/Home/index.tsx"), StandardCharsets.UTF_8);
-        assertTrue(homeTsx.contains("纯前端应用模板"));
 
         // 默认前后端模式继续保留 backend/、带 SUC0000 拆包的 base service.ts 与 /api 代理。
         byte[] fullstack = generate(mvc, capabilities());
         assertTrue(hasZipPrefix(fullstack, "backend/"));
+        // 两种空工程都需保留页面扫描目录，且不占用业务首页。
+        for (byte[] project : new byte[][] {generated, fullstack}) {
+            assertTrue(hasZipEntry(project, "frontend/src/pages/README.md"));
+            assertFalse(hasZipPrefix(project, "frontend/src/pages/Home/"));
+            String routes = new String(zipBytes(project, "frontend/src/constants/routes.tsx"), StandardCharsets.UTF_8);
+            assertFalse(routes.contains("path: 'home'"));
+        }
         String fullstackServiceTs = new String(zipBytes(fullstack, "frontend/src/apis/service.ts"), StandardCharsets.UTF_8);
         assertTrue(fullstackServiceTs.contains("SUC0000"));
         assertFalse(fullstackServiceTs.contains("/__api_proxy__"));

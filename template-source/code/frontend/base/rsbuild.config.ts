@@ -16,6 +16,10 @@ function resolveApiProxyTarget(): string {
 }
 
 const clientDefines = {
+  // 未提供应用配置时也显式定义这些键，避免生产包访问不存在的 import.meta.env。
+  'import.meta.env.PUBLIC_APP_NAME': JSON.stringify(process.env.PUBLIC_APP_NAME ?? ''),
+  'import.meta.env.PUBLIC_APP_ICON': JSON.stringify(process.env.PUBLIC_APP_ICON ?? ''),
+  'import.meta.env.PUBLIC_THEME_PRIMARY_COLOR': JSON.stringify(process.env.PUBLIC_THEME_PRIMARY_COLOR ?? ''),
   'process.env.WORKS_ENV': JSON.stringify(process.env.WORKS_ENV ?? 'local'),
   'process.env.TRACKING_UPLOAD_ID': JSON.stringify('MNYZJDGEDCFIDA@ST'),
   'process.env.TRACKING_API_HOST': JSON.stringify('https://lf12-32-gateway-st.paasst.cmbchina.cn/front-rest-log/v2/encrypt_upload'),
